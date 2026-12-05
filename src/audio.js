@@ -7,9 +7,9 @@ window.RC = window.RC || {};
   let cur = 0, muted = false, musicOn = true;
   try { muted = localStorage.getItem("rc_mute") === "1"; musicOn = localStorage.getItem("rc_music") !== "0"; } catch (e) {}
 
-  const MASTER = 0.9, SFX_BUS = 1.05, MUS_BUS = 0.34;
+  const MASTER = 0.9, SFX_BUS = 1.05, MUS_BUS = 0.42;
   const SFX = {
-    click: 0.9, tick: 0.55, hammer: 1.15, whistle: 1.0, chuff: 0.5, coin: 0.9, deliver: 1.0,
+    click: 1.1, tick: 1.0, hammer: 1.2, whistle: 1.0, chuff: 1.6, coin: 0.9, deliver: 1.0,
     combo: 0.95, error: 1.0, overflow: 1.15, horn: 0.85, sw: 0.9, brake: 0.9, win: 1.1, fail: 1.0, star: 1.0, buy: 1.0, meet: 0.9
   };
   let trim = 1;
@@ -40,7 +40,7 @@ window.RC = window.RC || {};
       master.connect(limiter); limiter.connect(ctx.destination);
       sfxBus = ctx.createGain(); sfxBus.gain.value = SFX_BUS; sfxBus.connect(master);
       musBus = ctx.createGain(); musBus.gain.value = musicOn ? MUS_BUS : 0; musBus.connect(master);
-      for (let i = 0; i < 2; i++) { const g = ctx.createGain(); g.gain.value = 0.0001; g.connect(musBus); chans.push(g); }
+      for (let i = 0; i < 2; i++) { const g = ctx.createGain(); g.gain.value = i === 0 ? 1 : 0.0001; g.connect(musBus); chans.push(g); }
       const dl = ctx.createDelay(0.5); dl.delayTime.value = 0.19;
       const fb = ctx.createGain(); fb.gain.value = 0.2; const wet = ctx.createGain(); wet.gain.value = 0.18;
       dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(master);
@@ -98,7 +98,7 @@ window.RC = window.RC || {};
     overflow() { tone(330, 0.1, "sawtooth", 0.10, 0.5); tone(247, 0.16, "sawtooth", 0.09, 0.5); noise(0.2, 0.12, null, null, 400, "lowpass"); },
     sw() { noise(0.04, 0.14, null, null, 1800); tone(520, 0.05, "square", 0.07, 0.8); },
     brake() { noise(0.25, 0.10, null, null, 3200, "highpass"); tone(300, 0.18, "sawtooth", 0.05, 0.7); },
-    meet() { note(70, 0.2, "triangle", 0.07); },
+    meet() { tone(mtof(70), 0.2, "triangle", 0.09, null); },
     buy() { tone(660, 0.06, "triangle", 0.1); tone(990, 0.1, "triangle", 0.09); },
     star() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.18, "triangle", 0.1, null, null, ctxNow() + i * 0.09)); },
     win() { [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.22, "square", 0.09, null, null, ctxNow() + i * 0.1)); },
@@ -125,6 +125,7 @@ window.RC = window.RC || {};
   // ── 시퀀서 ──────────────────────────────────────────────
   function startMusic() {
     if (seqTimer) return;
+    const c0 = ensure(); if (c0) { /* 첫 채널은 바로 들리게 */ const a = chans[cur]; if (a) a.gain.value = 1; }
     const c = ensure(); if (!c) return;
     if (c.state === "suspended") c.resume();
     let next = c.currentTime + 0.1;
@@ -148,11 +149,11 @@ window.RC = window.RC || {};
     const sc = m.scale;
     const root = m.root + sc[deg % sc.length] + (deg >= sc.length ? 12 : 0);
     // 베이스 — 마디 첫·넷째 박
-    if (s % 8 === 0) tone(mtof(root - 24), 0.34, m.bass, 0.16, null, ch, t);
+    if (s % 8 === 0) tone(mtof(root - 24), 0.34, m.bass, 0.21, null, ch, t);
     if (s % 8 === 4) tone(mtof(root - 17), 0.22, m.bass, 0.10, null, ch, t);
     // 화음 (2·6)
     if (s % 8 === 2) {
-      [0, 4, 7].forEach((iv, i) => tone(mtof(root - 12 + iv), 0.18, "triangle", 0.045, null, ch, t + i * 0.012));
+      [0, 4, 7].forEach((iv, i) => tone(mtof(root - 12 + iv), 0.18, "triangle", 0.058, null, ch, t + i * 0.012));
     }
     // 리드 — 8분 음표 패턴, 가끔 쉼
     const pat = [0, 2, 4, 2, 7, 4, 2, 4, 0, 2, 4, 7, 9, 7, 4, 2];
@@ -160,7 +161,7 @@ window.RC = window.RC || {};
       const idx = pat[(s / 2) % 16];
       if (!(s % 16 === 14 && bar === 3)) {
         const oct = s % 32 >= 16 ? 12 : 0;
-        tone(mtof(m.root + 12 + sc[idx % sc.length] + (idx >= sc.length ? 12 : 0) + oct), 0.13, m.lead, 0.055, null, ch, t);
+        tone(mtof(m.root + 12 + sc[idx % sc.length] + (idx >= sc.length ? 12 : 0) + oct), 0.13, m.lead, 0.075, null, ch, t);
       }
     }
     // 스네어/하이햇
@@ -197,5 +198,6 @@ window.RC = window.RC || {};
   }
   function unlock() { const c = ensure(); if (c && c.state === "suspended") c.resume(); if (musicOn) startMusic(); }
 
-  RC.Audio = { play, unlock, setMood, setMuted, setMusic, isMuted: () => muted, isMusic: () => musicOn, startMusic };
+  RC.Audio = { play, unlock, setMood, setMuted, setMusic, isMuted: () => muted, isMusic: () => musicOn, startMusic,
+    debug: { ctx: () => ctx, master: () => master, mus: () => musBus, sfx: () => sfxBus, setTrim: (k) => { trim = k; } } };
 })(window.RC);

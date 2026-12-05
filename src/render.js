@@ -499,6 +499,21 @@ window.RC = window.RC || {};
       ctx.fillText("!", cx + 10 * sc, cy - 15.5 * sc);
     }
     if (tr.smokeT > 0) tr.smokeT -= dt;
+    if (tr.showInfo > 0) {
+      const sid = tr.cargo.length ? tr.cargo[0].dest : tr.waitDest;
+      const dest = state.stations[sid];
+      if (dest) {
+        const txt = (tr.hold ? "정지 · " : "") + "→ " + dest.name;
+        ctx.font = `bold ${Math.round(9.5 * Math.max(1, sc * 0.9))}px Galmuri11, sans-serif`;
+        const w = ctx.measureText(txt).width + 12 * sc, hh = 15 * sc;
+        const bx = Math.max(view.ox + 3, Math.min(view.ox + view.mw - w - 3, cx - w / 2));
+        const by = Math.max(view.oy + 3, cy - 30 * sc - hh);
+        ctx.fillStyle = "rgba(58,42,30,.9)";
+        roundRect(bx, by, w, hh, 4 * sc); ctx.fill();
+        ctx.fillStyle = "#ffe6a0"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(txt, bx + w / 2, by + hh / 2 + 0.5);
+      }
+    }
   }
 
   function drawPreview(drag) {

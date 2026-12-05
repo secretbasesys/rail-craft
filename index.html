@@ -594,7 +594,7 @@ window.RC = window.RC || {};
 (function (RC) {
   "use strict";
 
-  RC.VERSION = "v1.1.0";
+  RC.VERSION = "v1.2.0";
   RC.BASE = 32;                      // 아트 타일 원본 크기
   RC.W = 11; RC.H = 9;               // 모든 스테이지 공통 그리드
 
@@ -786,8 +786,9 @@ window.RC = window.RC || {};
       "..........."
     ],
     spawn: [
-      [2, 2, "farm"], [8, 6, "town"], [5, 4, "mine"], [8, 1, "city"], [2, 6, "port"],
-      [5, 7, "iron"], [9, 3, "town"], [1, 0, "city"], [6, 0, "farm"], [3, 8, "mine"], [10, 5, "port"]
+      [5, 4, "mine"], [8, 1, "city"], [2, 6, "port"], [5, 7, "iron"],
+      [9, 3, "town"], [1, 0, "city"], [6, 0, "farm"], [3, 8, "mine"],
+      [10, 5, "port"], [4, 3, "farm"], [7, 2, "town"], [0, 4, "port"]
     ],
     start: [[2, 2, "farm"], [8, 6, "town"]]
   };
@@ -924,9 +925,9 @@ window.RC = window.RC || {};
   let cur = 0, muted = false, musicOn = true;
   try { muted = localStorage.getItem("rc_mute") === "1"; musicOn = localStorage.getItem("rc_music") !== "0"; } catch (e) {}
 
-  const MASTER = 0.9, SFX_BUS = 1.05, MUS_BUS = 0.34;
+  const MASTER = 0.9, SFX_BUS = 1.05, MUS_BUS = 0.42;
   const SFX = {
-    click: 0.9, tick: 0.55, hammer: 1.15, whistle: 1.0, chuff: 0.5, coin: 0.9, deliver: 1.0,
+    click: 1.1, tick: 1.0, hammer: 1.2, whistle: 1.0, chuff: 1.6, coin: 0.9, deliver: 1.0,
     combo: 0.95, error: 1.0, overflow: 1.15, horn: 0.85, sw: 0.9, brake: 0.9, win: 1.1, fail: 1.0, star: 1.0, buy: 1.0, meet: 0.9
   };
   let trim = 1;
@@ -957,7 +958,7 @@ window.RC = window.RC || {};
       master.connect(limiter); limiter.connect(ctx.destination);
       sfxBus = ctx.createGain(); sfxBus.gain.value = SFX_BUS; sfxBus.connect(master);
       musBus = ctx.createGain(); musBus.gain.value = musicOn ? MUS_BUS : 0; musBus.connect(master);
-      for (let i = 0; i < 2; i++) { const g = ctx.createGain(); g.gain.value = 0.0001; g.connect(musBus); chans.push(g); }
+      for (let i = 0; i < 2; i++) { const g = ctx.createGain(); g.gain.value = i === 0 ? 1 : 0.0001; g.connect(musBus); chans.push(g); }
       const dl = ctx.createDelay(0.5); dl.delayTime.value = 0.19;
       const fb = ctx.createGain(); fb.gain.value = 0.2; const wet = ctx.createGain(); wet.gain.value = 0.18;
       dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(master);
@@ -1015,7 +1016,7 @@ window.RC = window.RC || {};
     overflow() { tone(330, 0.1, "sawtooth", 0.10, 0.5); tone(247, 0.16, "sawtooth", 0.09, 0.5); noise(0.2, 0.12, null, null, 400, "lowpass"); },
     sw() { noise(0.04, 0.14, null, null, 1800); tone(520, 0.05, "square", 0.07, 0.8); },
     brake() { noise(0.25, 0.10, null, null, 3200, "highpass"); tone(300, 0.18, "sawtooth", 0.05, 0.7); },
-    meet() { note(70, 0.2, "triangle", 0.07); },
+    meet() { tone(mtof(70), 0.2, "triangle", 0.09, null); },
     buy() { tone(660, 0.06, "triangle", 0.1); tone(990, 0.1, "triangle", 0.09); },
     star() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.18, "triangle", 0.1, null, null, ctxNow() + i * 0.09)); },
     win() { [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.22, "square", 0.09, null, null, ctxNow() + i * 0.1)); },
@@ -1042,6 +1043,7 @@ window.RC = window.RC || {};
   // ── 시퀀서 ──────────────────────────────────────────────
   function startMusic() {
     if (seqTimer) return;
+    const c0 = ensure(); if (c0) { /* 첫 채널은 바로 들리게 */ const a = chans[cur]; if (a) a.gain.value = 1; }
     const c = ensure(); if (!c) return;
     if (c.state === "suspended") c.resume();
     let next = c.currentTime + 0.1;
@@ -1065,11 +1067,11 @@ window.RC = window.RC || {};
     const sc = m.scale;
     const root = m.root + sc[deg % sc.length] + (deg >= sc.length ? 12 : 0);
     // 베이스 — 마디 첫·넷째 박
-    if (s % 8 === 0) tone(mtof(root - 24), 0.34, m.bass, 0.16, null, ch, t);
+    if (s % 8 === 0) tone(mtof(root - 24), 0.34, m.bass, 0.21, null, ch, t);
     if (s % 8 === 4) tone(mtof(root - 17), 0.22, m.bass, 0.10, null, ch, t);
     // 화음 (2·6)
     if (s % 8 === 2) {
-      [0, 4, 7].forEach((iv, i) => tone(mtof(root - 12 + iv), 0.18, "triangle", 0.045, null, ch, t + i * 0.012));
+      [0, 4, 7].forEach((iv, i) => tone(mtof(root - 12 + iv), 0.18, "triangle", 0.058, null, ch, t + i * 0.012));
     }
     // 리드 — 8분 음표 패턴, 가끔 쉼
     const pat = [0, 2, 4, 2, 7, 4, 2, 4, 0, 2, 4, 7, 9, 7, 4, 2];
@@ -1077,7 +1079,7 @@ window.RC = window.RC || {};
       const idx = pat[(s / 2) % 16];
       if (!(s % 16 === 14 && bar === 3)) {
         const oct = s % 32 >= 16 ? 12 : 0;
-        tone(mtof(m.root + 12 + sc[idx % sc.length] + (idx >= sc.length ? 12 : 0) + oct), 0.13, m.lead, 0.055, null, ch, t);
+        tone(mtof(m.root + 12 + sc[idx % sc.length] + (idx >= sc.length ? 12 : 0) + oct), 0.13, m.lead, 0.075, null, ch, t);
       }
     }
     // 스네어/하이햇
@@ -1114,7 +1116,8 @@ window.RC = window.RC || {};
   }
   function unlock() { const c = ensure(); if (c && c.state === "suspended") c.resume(); if (musicOn) startMusic(); }
 
-  RC.Audio = { play, unlock, setMood, setMuted, setMusic, isMuted: () => muted, isMusic: () => musicOn, startMusic };
+  RC.Audio = { play, unlock, setMood, setMuted, setMusic, isMuted: () => muted, isMusic: () => musicOn, startMusic,
+    debug: { ctx: () => ctx, master: () => master, mus: () => musBus, sfx: () => sfxBus, setTrim: (k) => { trim = k; } } };
 })(window.RC);
 
 /* ==== src/render.js ==== */
@@ -1619,6 +1622,21 @@ window.RC = window.RC || {};
       ctx.fillText("!", cx + 10 * sc, cy - 15.5 * sc);
     }
     if (tr.smokeT > 0) tr.smokeT -= dt;
+    if (tr.showInfo > 0) {
+      const sid = tr.cargo.length ? tr.cargo[0].dest : tr.waitDest;
+      const dest = state.stations[sid];
+      if (dest) {
+        const txt = (tr.hold ? "정지 · " : "") + "→ " + dest.name;
+        ctx.font = `bold ${Math.round(9.5 * Math.max(1, sc * 0.9))}px Galmuri11, sans-serif`;
+        const w = ctx.measureText(txt).width + 12 * sc, hh = 15 * sc;
+        const bx = Math.max(view.ox + 3, Math.min(view.ox + view.mw - w - 3, cx - w / 2));
+        const by = Math.max(view.oy + 3, cy - 30 * sc - hh);
+        ctx.fillStyle = "rgba(58,42,30,.9)";
+        roundRect(bx, by, w, hh, 4 * sc); ctx.fill();
+        ctx.fillStyle = "#ffe6a0"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(txt, bx + w / 2, by + hh / 2 + 0.5);
+      }
+    }
   }
 
   function drawPreview(drag) {
@@ -1998,7 +2016,7 @@ window.RC = window.RC || {};
         tr.cargo.push(c);
         S.stations[dest].inbound[c.kind] = Math.max(0, (S.stations[dest].inbound[c.kind] || 1) - 1);
       });
-      tr.target = dest;
+      tr.target = dest; tr.waitDest = dest;
       const path = bfs(s.tile, S.stations[dest].tile);
       if (!path) return false;
       tr.path = path; tr.node = 0; tr.prog = 0;
@@ -2020,7 +2038,7 @@ window.RC = window.RC || {};
     if (target) {
       const path = bfs(s.tile, target.tile);
       if (path && path.length > 1) {
-        tr.path = path; tr.node = 0; tr.prog = 0; tr.state = "haul"; tr.target = -1;
+        tr.path = path; tr.node = 0; tr.prog = 0; tr.state = "haul"; tr.target = -1; tr.waitDest = target.id;
         return true;
       }
     }
@@ -2031,6 +2049,7 @@ window.RC = window.RC || {};
   function updateTrain(tr, dt) {
     if (tr.hold) return;
     if (tr.alert > 0) tr.alert = Math.max(0, tr.alert - dt);
+    if (tr.showInfo > 0) tr.showInfo -= dt;
     if (tr.state === "idle") {
       // 선로가 없는 역에 남겨진 기차는 가까운 연결역으로 옮겨 갑니다 (차량기지 출발)
       const here = S.tiles[idx(tr.tx, tr.ty)];
@@ -2153,6 +2172,7 @@ window.RC = window.RC || {};
       } else keep.push(c);
     });
     tr.cargo = keep;
+    tr.waitDest = null;
     if (n > 0) {
       S.combo = S.comboT > 0 ? S.combo + 1 : 1;
       S.comboT = 4.2;
@@ -2161,6 +2181,7 @@ window.RC = window.RC || {};
       S.stats.earned += pay; S.stats.deliveries += n;
       sfx(n > 1 ? "combo" : "deliver");
       sfx("coin");
+      if (!S.firstPay) { S.firstPay = 1; toast("첫 배달 — 골드로 기차나 화차를 늘려 보세요", "good"); }
       if (S.combo >= 5 && S.combo % 5 === 0) toast("연속 배달 ×" + (Math.round(S.comboMul * 100) / 100) + " — " + S.combo + "연속", "good");
       st.glow = 1;
       if (S.def.goal && S.directed === undefined) {}
@@ -2375,9 +2396,16 @@ window.RC = window.RC || {};
     if (i < 0) return;
     const t = S.tiles[i];
     const st = stationAt(i);
-    if (st) { S.selectedStation = S.selectedStation === st.id ? -1 : st.id; S.selectedTrain = -1; sfx("click"); return; }
     const tr = trainAt(t.x, t.y);
-    if (tr) { tr.hold = !tr.hold; S.selectedTrain = tr.id; sfx("brake"); toast(tr.hold ? "열차 정지 — 다시 탭하면 출발" : "열차 출발", "info"); return; }
+    if (tr) {
+      tr.hold = !tr.hold; S.selectedTrain = tr.id; tr.showInfo = 3.2;
+      sfx("brake");
+      const dest = tr.cargo.length ? S.stations[tr.cargo[0].dest] : (tr.waitDest != null ? S.stations[tr.waitDest] : null);
+      if (dest) dest.glow = 1;
+      toast(tr.hold ? "열차 정지" + (dest ? " — " + dest.name + "행" : "") : "열차 출발", "info");
+      return;
+    }
+    if (st) { S.selectedStation = S.selectedStation === st.id ? -1 : st.id; S.selectedTrain = -1; sfx("click"); return; }
     const j = junctionDirs(t);
     if (j.length >= 3) {
       // 분기 방향 순환
@@ -2458,8 +2486,9 @@ window.RC = window.RC || {};
   }
 
   function setTool(t) { S.tool = t; S.drag = null; }
+  function cancelDrag() { S.drag = null; }
   function setSpeed(v) { S.speed = v; S.paused = false; }
-  function togglePause() { S.paused = !S.paused; }
+  function togglePause() { S.paused = !S.paused; if (S.paused) S.drag = null; }
 
   function stationInfo(id) {
     const s = S.stations[id];
@@ -2485,7 +2514,7 @@ window.RC = window.RC || {};
   }
 
   RC.G = {
-    S, start, init, update, summary, stationInfo, capCost, upgradeStation, idx, inb, bfs, distMap, neighbors,
+    S, start, init, update, summary, stationInfo, capCost, upgradeStation, cancelDrag, idx, inb, bfs, distMap, neighbors,
     tileAt, startDrag, extendDrag, endDrag, tapTile, buyTrain, buyWagon, setTool, setSpeed, togglePause,
     addStation, connectedStations, stationPairsConnected, trainAt, junctionDirs, dirName,
     setToast: (fn) => { toastFn = fn; }, setSfx: (fn) => { sfx = fn; },
@@ -2718,6 +2747,7 @@ window.RC = window.RC || {};
   function openPause() {
     if (!playing) return;
     S.paused = true;
+    G.cancelDrag();
     $("#pauseSub").textContent = curDef.name + " · 화물 " + S.delivered + "/" + (curDef.goal || "∞") + " · " + fmtTime(Math.max(0, S.limit - S.time)) + " 남음";
     $("#btnPauseSound").textContent = RC.Audio.isMuted() ? "소리 꺼짐" : "소리 켜짐";
     $("#btnPauseMusic").textContent = RC.Audio.isMusic() ? "음악 켜짐" : "음악 꺼짐";
@@ -2759,6 +2789,8 @@ window.RC = window.RC || {};
   function onEnd(result, stars) {
     ended = true;
     playing = false;
+    G.cancelDrag();
+    $("#stationCard").classList.add("hidden");
     try { updateHUD(true); } catch (e) {}
     const win = result === "won";
     if (mode() === "campaign" && win) {
@@ -3033,9 +3065,10 @@ window.RC = window.RC || {};
     if (e.button != null && e.button !== 0 && e.button !== -1 && e.pointerType === "mouse") return;
     RC.Audio.unlock();
     const p = evPos(e);
-    pointer = { down: true, moved: false, sx: p.x, sy: p.y, id: e.pointerId, t: performance.now() };
+    pointer = { down: true, moved: false, sx: p.x, sy: p.y, id: e.pointerId, t: performance.now(), tile: -1 };
     const i = G.tileAt(p.x, p.y);
     if (i < 0) return;
+    pointer.tile = i;
     try { $("#cv").setPointerCapture(e.pointerId); } catch (err) {}
     if (G.startDrag(i)) {
       if (S.tool === "remove") S.drag.remove = true;
@@ -3066,7 +3099,7 @@ window.RC = window.RC || {};
         hintOn = false;
       }
       if (built && curOpts.tutorial) { save.tipSeen = true; writeSave(); S.tutorial = false; hintOn = false; }
-      if (!built && !pointer.moved && pointer.tap != null) G.tapTile(pointer.tap);
+      if (!built && !pointer.moved && pointer.tile >= 0) G.tapTile(pointer.tile);
     } else if (!pointer.moved) {
       const i = G.tileAt(p.x, p.y);
       if (i >= 0) G.tapTile(i);

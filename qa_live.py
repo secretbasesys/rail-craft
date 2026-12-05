@@ -16,7 +16,7 @@ async def main():
             if cond: ok[0]+=1
             else: print("FAIL", name, d)
         ck("title", await pg.is_visible("#scrTitle"))
-        ck("ver", (await pg.text_content("#verLabel")).strip()=="v1.0.0", await pg.text_content("#verLabel"))
+        ck("ver", (await pg.text_content("#verLabel")).strip()=="v1.1.0", await pg.text_content("#verLabel"))
         await pg.click("#btnStart"); await pg.wait_for_timeout(300)
         ck("map", await pg.is_visible("#scrMap"))
         ck("13 games in hub? n/a", True)

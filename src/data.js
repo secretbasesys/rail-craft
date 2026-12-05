@@ -3,7 +3,7 @@ window.RC = window.RC || {};
 (function (RC) {
   "use strict";
 
-  RC.VERSION = "v1.1.0";
+  RC.VERSION = "v1.2.0";
   RC.BASE = 32;                      // 아트 타일 원본 크기
   RC.W = 11; RC.H = 9;               // 모든 스테이지 공통 그리드
 
@@ -195,8 +195,9 @@ window.RC = window.RC || {};
       "..........."
     ],
     spawn: [
-      [2, 2, "farm"], [8, 6, "town"], [5, 4, "mine"], [8, 1, "city"], [2, 6, "port"],
-      [5, 7, "iron"], [9, 3, "town"], [1, 0, "city"], [6, 0, "farm"], [3, 8, "mine"], [10, 5, "port"]
+      [5, 4, "mine"], [8, 1, "city"], [2, 6, "port"], [5, 7, "iron"],
+      [9, 3, "town"], [1, 0, "city"], [6, 0, "farm"], [3, 8, "mine"],
+      [10, 5, "port"], [4, 3, "farm"], [7, 2, "town"], [0, 4, "port"]
     ],
     start: [[2, 2, "farm"], [8, 6, "town"]]
   };

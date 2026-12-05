@@ -222,6 +222,7 @@ window.RC = window.RC || {};
   function openPause() {
     if (!playing) return;
     S.paused = true;
+    G.cancelDrag();
     $("#pauseSub").textContent = curDef.name + " · 화물 " + S.delivered + "/" + (curDef.goal || "∞") + " · " + fmtTime(Math.max(0, S.limit - S.time)) + " 남음";
     $("#btnPauseSound").textContent = RC.Audio.isMuted() ? "소리 꺼짐" : "소리 켜짐";
     $("#btnPauseMusic").textContent = RC.Audio.isMusic() ? "음악 켜짐" : "음악 꺼짐";
@@ -263,6 +264,8 @@ window.RC = window.RC || {};
   function onEnd(result, stars) {
     ended = true;
     playing = false;
+    G.cancelDrag();
+    $("#stationCard").classList.add("hidden");
     try { updateHUD(true); } catch (e) {}
     const win = result === "won";
     if (mode() === "campaign" && win) {
@@ -537,9 +540,10 @@ window.RC = window.RC || {};
     if (e.button != null && e.button !== 0 && e.button !== -1 && e.pointerType === "mouse") return;
     RC.Audio.unlock();
     const p = evPos(e);
-    pointer = { down: true, moved: false, sx: p.x, sy: p.y, id: e.pointerId, t: performance.now() };
+    pointer = { down: true, moved: false, sx: p.x, sy: p.y, id: e.pointerId, t: performance.now(), tile: -1 };
     const i = G.tileAt(p.x, p.y);
     if (i < 0) return;
+    pointer.tile = i;
     try { $("#cv").setPointerCapture(e.pointerId); } catch (err) {}
     if (G.startDrag(i)) {
       if (S.tool === "remove") S.drag.remove = true;
@@ -570,7 +574,7 @@ window.RC = window.RC || {};
         hintOn = false;
       }
       if (built && curOpts.tutorial) { save.tipSeen = true; writeSave(); S.tutorial = false; hintOn = false; }
-      if (!built && !pointer.moved && pointer.tap != null) G.tapTile(pointer.tap);
+      if (!built && !pointer.moved && pointer.tile >= 0) G.tapTile(pointer.tile);
     } else if (!pointer.moved) {
       const i = G.tileAt(p.x, p.y);
       if (i >= 0) G.tapTile(i);

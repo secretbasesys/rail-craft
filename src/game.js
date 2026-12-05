@@ -258,7 +258,7 @@ window.RC = window.RC || {};
         tr.cargo.push(c);
         S.stations[dest].inbound[c.kind] = Math.max(0, (S.stations[dest].inbound[c.kind] || 1) - 1);
       });
-      tr.target = dest;
+      tr.target = dest; tr.waitDest = dest;
       const path = bfs(s.tile, S.stations[dest].tile);
       if (!path) return false;
       tr.path = path; tr.node = 0; tr.prog = 0;
@@ -280,7 +280,7 @@ window.RC = window.RC || {};
     if (target) {
       const path = bfs(s.tile, target.tile);
       if (path && path.length > 1) {
-        tr.path = path; tr.node = 0; tr.prog = 0; tr.state = "haul"; tr.target = -1;
+        tr.path = path; tr.node = 0; tr.prog = 0; tr.state = "haul"; tr.target = -1; tr.waitDest = target.id;
         return true;
       }
     }
@@ -291,6 +291,7 @@ window.RC = window.RC || {};
   function updateTrain(tr, dt) {
     if (tr.hold) return;
     if (tr.alert > 0) tr.alert = Math.max(0, tr.alert - dt);
+    if (tr.showInfo > 0) tr.showInfo -= dt;
     if (tr.state === "idle") {
       // 선로가 없는 역에 남겨진 기차는 가까운 연결역으로 옮겨 갑니다 (차량기지 출발)
       const here = S.tiles[idx(tr.tx, tr.ty)];
@@ -413,6 +414,7 @@ window.RC = window.RC || {};
       } else keep.push(c);
     });
     tr.cargo = keep;
+    tr.waitDest = null;
     if (n > 0) {
       S.combo = S.comboT > 0 ? S.combo + 1 : 1;
       S.comboT = 4.2;
@@ -421,6 +423,7 @@ window.RC = window.RC || {};
       S.stats.earned += pay; S.stats.deliveries += n;
       sfx(n > 1 ? "combo" : "deliver");
       sfx("coin");
+      if (!S.firstPay) { S.firstPay = 1; toast("첫 배달 — 골드로 기차나 화차를 늘려 보세요", "good"); }
       if (S.combo >= 5 && S.combo % 5 === 0) toast("연속 배달 ×" + (Math.round(S.comboMul * 100) / 100) + " — " + S.combo + "연속", "good");
       st.glow = 1;
       if (S.def.goal && S.directed === undefined) {}
@@ -635,9 +638,16 @@ window.RC = window.RC || {};
     if (i < 0) return;
     const t = S.tiles[i];
     const st = stationAt(i);
-    if (st) { S.selectedStation = S.selectedStation === st.id ? -1 : st.id; S.selectedTrain = -1; sfx("click"); return; }
     const tr = trainAt(t.x, t.y);
-    if (tr) { tr.hold = !tr.hold; S.selectedTrain = tr.id; sfx("brake"); toast(tr.hold ? "열차 정지 — 다시 탭하면 출발" : "열차 출발", "info"); return; }
+    if (tr) {
+      tr.hold = !tr.hold; S.selectedTrain = tr.id; tr.showInfo = 3.2;
+      sfx("brake");
+      const dest = tr.cargo.length ? S.stations[tr.cargo[0].dest] : (tr.waitDest != null ? S.stations[tr.waitDest] : null);
+      if (dest) dest.glow = 1;
+      toast(tr.hold ? "열차 정지" + (dest ? " — " + dest.name + "행" : "") : "열차 출발", "info");
+      return;
+    }
+    if (st) { S.selectedStation = S.selectedStation === st.id ? -1 : st.id; S.selectedTrain = -1; sfx("click"); return; }
     const j = junctionDirs(t);
     if (j.length >= 3) {
       // 분기 방향 순환
@@ -718,8 +728,9 @@ window.RC = window.RC || {};
   }
 
   function setTool(t) { S.tool = t; S.drag = null; }
+  function cancelDrag() { S.drag = null; }
   function setSpeed(v) { S.speed = v; S.paused = false; }
-  function togglePause() { S.paused = !S.paused; }
+  function togglePause() { S.paused = !S.paused; if (S.paused) S.drag = null; }
 
   function stationInfo(id) {
     const s = S.stations[id];
@@ -745,7 +756,7 @@ window.RC = window.RC || {};
   }
 
   RC.G = {
-    S, start, init, update, summary, stationInfo, capCost, upgradeStation, idx, inb, bfs, distMap, neighbors,
+    S, start, init, update, summary, stationInfo, capCost, upgradeStation, cancelDrag, idx, inb, bfs, distMap, neighbors,
     tileAt, startDrag, extendDrag, endDrag, tapTile, buyTrain, buyWagon, setTool, setSpeed, togglePause,
     addStation, connectedStations, stationPairsConnected, trainAt, junctionDirs, dirName,
     setToast: (fn) => { toastFn = fn; }, setSfx: (fn) => { sfx = fn; },
