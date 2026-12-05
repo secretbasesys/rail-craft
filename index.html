@@ -99,6 +99,8 @@ b{font-variant-numeric:tabular-nums;font-weight:700}
 .sc-x{margin-left:auto;width:22px;height:22px;font-size:12px;color:#7a6248}
 .sc-row{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;font-size:11px;align-items:center}
 .sc-row .need{display:flex;align-items:center;gap:3px;background:#fff8e6;border:1px solid #e0cfa8;border-radius:6px;padding:2px 5px}
+.sc-actions{display:flex;gap:5px;margin-top:4px}
+.sc-sw{margin-left:auto;border:2px solid #8a6a44;border-radius:7px;background:#fff0c8;height:28px;font-size:10px;padding:0 9px;white-space:nowrap}
 .sc-up{margin-left:auto;border:2px solid var(--ink);border-radius:7px;background:linear-gradient(#f4fbe8,#dcedc4);
   height:28px;font-size:10px;padding:0 9px;box-shadow:0 2px 0 rgba(58,42,30,.22);font-variant-numeric:tabular-nums;white-space:nowrap}
 .sc-up:active{transform:translateY(1px);box-shadow:0 1px 0 rgba(58,42,30,.22)}
@@ -319,10 +321,13 @@ body.desktop #bottomBar .station-card{left:14px;right:auto;width:330px;bottom:74
 body.desktop .screen.map{padding-left:20px;padding-right:20px}
 
 /* ── 낮은 화면(가로) ───────────────────────────── */
-body.wide #hud{padding-top:calc(4px + var(--safe-top))}
-body.wide #hud .hud-sub{margin-top:2px}
-body.wide #bottomBar{padding-bottom:calc(5px + var(--safe-bottom))}
-body.wide .tool,body.wide .buy{height:44px;width:50px}
+body.wide #hud{padding-top:calc(3px + var(--safe-top))}
+body.wide #hud .hud-row .chip{height:22px;font-size:11px;padding:0 6px}
+body.wide #hud .ico-btn{height:24px;width:28px}
+body.wide #hud .hud-sub{margin-top:2px;font-size:10px}
+body.wide #bottomBar{padding-bottom:calc(2px + var(--safe-bottom));padding-top:2px}
+body.wide .tool,body.wide .buy{height:40px;width:44px}
+body.wide #stationBoard,body.wide #trainStrip,body.wide #goalBar{display:none !important}
 body.wide .title-wrap{gap:8px;padding-bottom:30px}
 body.wide .logo-en{font-size:24px}
 body.wide .logo h1{font-size:20px}
@@ -421,7 +426,7 @@ body.wide .screen.map{padding-top:calc(6px + var(--safe-top))}
   <div class="station-card hidden" id="stationCard">
     <div class="sc-head"><b id="scName">역</b><span id="scType">농장</span><button class="sc-x" id="scClose" aria-label="닫기">✕</button></div>
     <div class="sc-row" id="scRow"></div>
-    <button class="sc-up" id="scUp">대기 한도 +1</button>
+    <div class="sc-actions"><button class="sc-up" id="scUp">대기 한도 +1</button><button class="sc-sw hidden" id="scSw">분기 · 자동</button></div>
   </div>
 
   <!-- 첫 안내 -->
@@ -594,7 +599,7 @@ window.RC = window.RC || {};
 (function (RC) {
   "use strict";
 
-  RC.VERSION = "v1.2.0";
+  RC.VERSION = "v1.3.0";
   RC.BASE = 32;                      // 아트 타일 원본 크기
   RC.W = 11; RC.H = 9;               // 모든 스테이지 공통 그리드
 
@@ -1168,6 +1173,12 @@ window.RC = window.RC || {};
     if (state) buildStatic(state);
   }
 
+  function usableWNow() {
+    const pe = document.getElementById("panel");
+    const p = pe && !pe.classList.contains("hidden") && document.body.classList.contains("desktop") ? pe.getBoundingClientRect().width + 14 : 0;
+    return cssW - p;
+  }
+
   function layout() {
     const panelEl = document.getElementById("panel");
     const hudEl = document.getElementById("hud");
@@ -1184,6 +1195,7 @@ window.RC = window.RC || {};
     const aw = cssW - panel, ah = Math.max(180, cssH - top - bottom);
     let z = 32;
     if (Math.min(aw / RC.W, ah / RC.H) >= 62) z = 64;
+    else if (usableWNow() < RC.W * 32 + 6) z = Math.floor((usableWNow() - 4) / RC.W);
     const mw = RC.W * z, mh = RC.H * z;
     const usableW = cssW - panel;
     const desk = document.body.classList.contains("desktop");
@@ -1393,6 +1405,7 @@ window.RC = window.RC || {};
     ctx.drawImage(rail, ox, oy, mw, mh);
     // 역 건물
     state.stations.forEach((s) => drawStation(s));
+    drawJunctions();
     // 첫 안내 — 금빛 점선
     if (state.tutorial && state.stations.length > 1) drawGuide();
     // 미리보기
@@ -1401,9 +1414,14 @@ window.RC = window.RC || {};
     state.trains.forEach((tr) => drawTrain(tr, dt));
     // 역 이름표 (열차·선로 위)
     state.stations.forEach((s) => drawStationLabel(s));
-    // 파티클
+    // 파티클 — 보드 안쪽만 그립니다 (연기가 HUD를 덮지 않게)
     updateParticles(dt);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(ox, oy, mw, mh);
+    ctx.clip();
     drawParticles();
+    ctx.restore();
     // 구름 그림자
     drawCloudShadows();
   }
@@ -1472,6 +1490,44 @@ window.RC = window.RC || {};
   }
 
   const SC = () => view.z / B;
+
+  function drawJunctions() {
+    const sc = SC();
+    state.tiles.forEach((t) => {
+      if (!t.dirs) return;
+      let n = 0;
+      for (let i = 0; i < 8; i++) if (t.dirs & RC.ADJ[i][2]) n++;
+      if (n < 3) return;
+      if (t.st != null) return; // 역 위 분기는 이름표 배지로 표시
+      const cx = sx(t.x + 0.5), cy = sy(t.y + 0.5);
+      const pulse = t.pref ? (0.5 + 0.5 * Math.sin(time * 4)) : 0;
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = "#3a2a1e";
+      ctx.beginPath(); ctx.arc(cx, cy, 5.2 * sc, 0, 7); ctx.fill();
+      ctx.fillStyle = t.pref ? "#ffd96a" : "#c9a55a";
+      ctx.beginPath(); ctx.arc(cx, cy, 3.6 * sc, 0, 7); ctx.fill();
+      if (t.pref) {
+        const [dx, dy] = RC.dirVec(t.pref);
+        ctx.strokeStyle = "#3a2a1e"; ctx.lineWidth = 2 * sc;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + dx * 9 * sc, cy + dy * 9 * sc); ctx.stroke();
+        ctx.strokeStyle = "#fff0b8"; ctx.lineWidth = 1 * sc;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + dx * 8 * sc, cy + dy * 8 * sc); ctx.stroke();
+        // 화살촉
+        const ax = cx + dx * 9 * sc, ay = cy + dy * 9 * sc;
+        const nx2 = -dy, ny2 = dx;
+        ctx.fillStyle = "#3a2a1e";
+        ctx.beginPath();
+        ctx.moveTo(ax + dx * 3 * sc, ay + dy * 3 * sc);
+        ctx.lineTo(ax - dx * 1 * sc + nx2 * 3 * sc, ay - dy * 1 * sc + ny2 * 3 * sc);
+        ctx.lineTo(ax - dx * 1 * sc - nx2 * 3 * sc, ay - dy * 1 * sc - ny2 * 3 * sc);
+        ctx.closePath(); ctx.fill();
+        ctx.globalAlpha = 0.35 + pulse * 0.4;
+        ctx.strokeStyle = "#ffe6a0"; ctx.lineWidth = 1.5 * sc;
+        ctx.beginPath(); ctx.arc(cx, cy, (7 + pulse * 3) * sc, 0, 7); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    });
+  }
 
   function drawStation(s) {
     const z = view.z, sc = SC();
@@ -1569,6 +1625,18 @@ window.RC = window.RC || {};
     roundRect(lx, ly, tw, 13 * Math.max(1, sc * 0.8), 3 * sc); ctx.fill();
     ctx.fillStyle = "#fbf3df";
     ctx.fillText(label, lx + tw / 2, ly + 1.5 * Math.max(1, sc * 0.8));
+    // 분기 배지
+    const tl = state.tiles[s.tile];
+    if (tl && RC.G.junctionDirs(tl).length >= 3) {
+      const txt = "분기 · " + (tl.pref ? RC.G.dirName(tl.pref) : "자동");
+      ctx.font = `bold ${Math.round(9 * sc)}px Galmuri11, sans-serif`;
+      const bw = ctx.measureText(txt).width + 8 * sc;
+      const bx2 = Math.max(v.ox + 3, Math.min(v.ox + v.mw - bw - 3, cx - bw / 2));
+      ctx.fillStyle = "rgba(120,86,40,.95)";
+      roundRect(bx2, ly + 15 * Math.max(1, sc * 0.8), bw, 12 * sc, 3 * sc); ctx.fill();
+      ctx.fillStyle = "#ffe6a0"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(txt, bx2 + bw / 2, ly + 15 * Math.max(1, sc * 0.8) + 6 * sc);
+    }
     // 적체 임박 배지
     if (s.out.length >= s.cap - 1 && s.out.length > 0) {
       const bx = lx + tw + 2 * sc, byy = ly - 1 * sc;
@@ -1685,8 +1753,8 @@ window.RC = window.RC || {};
       add({ type: "spark", x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 20, life: 0.5, max: 0.5, col: col || "#ffe08a", size: 1 + Math.random() * 2 });
     }
   }
-  function smoke(x, y, dir) {
-    add({ type: "smoke", x, y, vx: (Math.random() - 0.5) * 8 - (dir === "e" ? 10 : dir === "w" ? -10 : 0), vy: -16 - Math.random() * 10, life: 1.1, max: 1.1, size: 3 + Math.random() * 3 });
+  function smoke(x, y, dir, small) {
+    add({ type: "smoke", x, y, vx: (Math.random() - 0.5) * 7 - (dir === "e" ? 9 : dir === "w" ? -9 : 0), vy: -14 - Math.random() * 9, life: 0.95, max: 0.95, size: (small ? 1.7 : 2.2) + Math.random() * 2.2 });
   }
   function coinBurst(x, y, n) {
     for (let i = 0; i < n; i++) {
@@ -1721,10 +1789,10 @@ window.RC = window.RC || {};
       const a = Math.max(0, p.life / p.max);
       const x = sx(p.x), y = sy(p.y);
       if (p.type === "smoke") {
-        ctx.globalAlpha = a * 0.55;
+        ctx.globalAlpha = a * 0.4;
         ctx.fillStyle = "#f7fbfd";
-        ctx.beginPath(); ctx.arc(x, y, p.size * sc * (1.6 - a * 0.5), 0, 7); ctx.fill();
-        ctx.globalAlpha = a * 0.3; ctx.fillStyle = "#cfdde6";
+        ctx.beginPath(); ctx.arc(x, y, p.size * sc * (1.5 - a * 0.5), 0, 7); ctx.fill();
+        ctx.globalAlpha = a * 0.22; ctx.fillStyle = "#cfdde6";
         ctx.beginPath(); ctx.arc(x + 1 * sc, y + 1 * sc, p.size * sc * 1.1, 0, 7); ctx.fill();
       } else if (p.type === "spark") {
         ctx.globalAlpha = a; ctx.fillStyle = p.col;
@@ -1996,6 +2064,18 @@ window.RC = window.RC || {};
     });
   }
 
+  function pathVia(cur, bit, goal) {
+    const t = S.tiles[cur];
+    const [dx, dy] = RC.dirVec(bit);
+    const nx = t.x + dx, ny = t.y + dy;
+    if (!inb(nx, ny)) return null;
+    const nb = idx(nx, ny);
+    if (!(S.tiles[nb].dirs & RC.OPP[bit])) return null;
+    const p = bfs(nb, goal);
+    if (!p) return null;
+    return [cur].concat(p);
+  }
+
   function pickJob(tr) {
     const s = stationAt(idx(tr.tx, tr.ty));
     if (!s) return false;
@@ -2068,7 +2148,7 @@ window.RC = window.RC || {};
         }
       }
       tr.wait -= dt;
-      if (tr.smokeT <= 0) { tr.smokeT = 0.9; RC.R.smoke(tr.x - 0.2, tr.y - 0.3, tr.facing); }
+      if (tr.smokeT <= 0) { tr.smokeT = 2.1; if (Math.random() < 0.6) RC.R.smoke(tr.x - 0.2, tr.y - 0.3, tr.facing, true); }
       if (tr.wait <= 0) pickJob(tr);
       return;
     }
@@ -2100,8 +2180,21 @@ window.RC = window.RC || {};
         if (tr.state !== "move" && tr.state !== "haul") return;
         if (!tr.path || tr.node >= tr.path.length) { tr.state = "idle"; tr.wait = 0.4; return; }
       }
-      const cur = S.tiles[tr.path[tr.node]];
+      const curI = tr.path[tr.node], cur = S.tiles[curI];
       tr.tx = cur.x; tr.ty = cur.y;
+      // 분기점 — 플레이어가 정한 방향이 있으면 그쪽으로
+      if (cur.pref && (tr.state === "move" || tr.state === "haul") && tr.node > 0) {
+        const goal = tr.state === "move" ? S.stations[tr.target].tile : tr.path[tr.path.length - 1];
+        const via = pathVia(curI, cur.pref, goal);
+        if (via && via.length <= (tr.path.length - tr.node) + 3) {
+          tr.path = via; tr.node = 0; tr.prog = 0;
+          if (tr.swT == null || S.elapsed - tr.swT > 3) {
+            tr.swT = S.elapsed;
+            RC.R.popup(cur.x + 0.5, cur.y - 0.2, "분기 " + dirName(cur.pref), "#ffe6a0", 10);
+            sfx("sw");
+          }
+        }
+      }
     }
     const a = S.tiles[tr.path[Math.max(0, tr.node - 1)]], b = S.tiles[tr.path[Math.min(tr.path.length - 1, tr.node)]];
     const t = Math.min(1, tr.prog);
@@ -2113,7 +2206,7 @@ window.RC = window.RC || {};
     // 연기·칙칙폭폭
     tr.smokeT -= dt;
     if (tr.smokeT <= 0) {
-      tr.smokeT = 0.16;
+      tr.smokeT = 0.19;
       const [vx, vy] = RC.dirVec({ e: 4, w: 64, n: 1, s: 16 }[tr.facing]);
       RC.R.smoke(tr.x - vx * 0.35, tr.y - vy * 0.35 - 0.15, tr.facing);
       if (Math.random() < 0.5) sfx("chuff");
@@ -2419,6 +2512,20 @@ window.RC = window.RC || {};
     S.selectedStation = -1; S.selectedTrain = -1;
   }
 
+  function cycleJunction(tileIdx) {
+    const t = S.tiles[tileIdx];
+    if (!t) return null;
+    const dirs = junctionDirs(t);
+    if (dirs.length < 3) return null;
+    const opts = [null].concat(dirs);
+    const cur = opts.indexOf(t.pref);
+    t.pref = opts[(cur + 1) % opts.length];
+    RC.R.invalidate();
+    sfx("sw");
+    toast("분기 — " + (t.pref ? dirName(t.pref) + " 방향" : "자동"), "info");
+    return t.pref;
+  }
+
   function dirName(bit) {
     return { 1: "북", 2: "북동", 4: "동", 8: "남동", 16: "남", 32: "남서", 64: "서", 128: "북서" }[bit] || "";
   }
@@ -2499,6 +2606,8 @@ window.RC = window.RC || {};
       id, name: s.name, type: s.type, typeName: RC.STATION[s.type].name,
       makes: RC.STATION[s.type].makes, needs: RC.STATION[s.type].needs,
       out: s.out.length, cap: s.cap, capCost: capCost(s),
+      junction: junctionDirs(S.tiles[s.tile]).length >= 3, pref: S.tiles[s.tile].pref,
+      prefName: S.tiles[s.tile].pref ? dirName(S.tiles[s.tile].pref) : "자동",
       dests: Object.keys(groups).map((k) => ({ name: S.stations[k].name, n: groups[k].n, kind: groups[k].kind }))
     };
   }
@@ -2516,7 +2625,7 @@ window.RC = window.RC || {};
   RC.G = {
     S, start, init, update, summary, stationInfo, capCost, upgradeStation, cancelDrag, idx, inb, bfs, distMap, neighbors,
     tileAt, startDrag, extendDrag, endDrag, tapTile, buyTrain, buyWagon, setTool, setSpeed, togglePause,
-    addStation, connectedStations, stationPairsConnected, trainAt, junctionDirs, dirName,
+    addStation, connectedStations, stationPairsConnected, trainAt, junctionDirs, dirName, cycleJunction,
     setToast: (fn) => { toastFn = fn; }, setSfx: (fn) => { sfx = fn; },
     get tileList() { return S.tiles; }
   };
@@ -3030,6 +3139,9 @@ window.RC = window.RC || {};
     const up = $("#scUp");
     up.textContent = info.cap >= 12 ? "대기 한도 12칸 · 최대" : "대기 한도 +1 · " + info.capCost + " G";
     up.disabled = info.cap >= 12 || S.money < info.capCost;
+    const sw = $("#scSw");
+    sw.classList.toggle("hidden", !info.junction);
+    if (info.junction) sw.textContent = "분기 · " + info.prefName;
   }
 
   function updateHint() {
@@ -3124,6 +3236,7 @@ window.RC = window.RC || {};
     $("#pBtnWagon").onclick = () => { G.buyWagon(); updateHUD(true); };
     $("#scClose").onclick = () => { S.selectedStation = -1; $("#stationCard").classList.add("hidden"); };
     $("#scUp").onclick = () => { if (S.selectedStation >= 0) { G.upgradeStation(S.selectedStation); updateHUD(true); } };
+    $("#scSw").onclick = () => { if (S.selectedStation >= 0) { G.cycleJunction(S.stations[S.selectedStation].tile); updateHUD(true); } };
     $("#psUp").onclick = () => { if (S.selectedStation >= 0) { G.upgradeStation(S.selectedStation); updateHUD(true); } };
     $("#btnPauseTop").onclick = () => { RC.Audio.play("click"); openPause(); };
     $("#btnMenu").onclick = () => { RC.Audio.play("click"); openPause(); };

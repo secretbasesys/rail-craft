@@ -238,6 +238,18 @@ window.RC = window.RC || {};
     });
   }
 
+  function pathVia(cur, bit, goal) {
+    const t = S.tiles[cur];
+    const [dx, dy] = RC.dirVec(bit);
+    const nx = t.x + dx, ny = t.y + dy;
+    if (!inb(nx, ny)) return null;
+    const nb = idx(nx, ny);
+    if (!(S.tiles[nb].dirs & RC.OPP[bit])) return null;
+    const p = bfs(nb, goal);
+    if (!p) return null;
+    return [cur].concat(p);
+  }
+
   function pickJob(tr) {
     const s = stationAt(idx(tr.tx, tr.ty));
     if (!s) return false;
@@ -310,7 +322,7 @@ window.RC = window.RC || {};
         }
       }
       tr.wait -= dt;
-      if (tr.smokeT <= 0) { tr.smokeT = 0.9; RC.R.smoke(tr.x - 0.2, tr.y - 0.3, tr.facing); }
+      if (tr.smokeT <= 0) { tr.smokeT = 2.1; if (Math.random() < 0.6) RC.R.smoke(tr.x - 0.2, tr.y - 0.3, tr.facing, true); }
       if (tr.wait <= 0) pickJob(tr);
       return;
     }
@@ -342,8 +354,21 @@ window.RC = window.RC || {};
         if (tr.state !== "move" && tr.state !== "haul") return;
         if (!tr.path || tr.node >= tr.path.length) { tr.state = "idle"; tr.wait = 0.4; return; }
       }
-      const cur = S.tiles[tr.path[tr.node]];
+      const curI = tr.path[tr.node], cur = S.tiles[curI];
       tr.tx = cur.x; tr.ty = cur.y;
+      // 분기점 — 플레이어가 정한 방향이 있으면 그쪽으로
+      if (cur.pref && (tr.state === "move" || tr.state === "haul") && tr.node > 0) {
+        const goal = tr.state === "move" ? S.stations[tr.target].tile : tr.path[tr.path.length - 1];
+        const via = pathVia(curI, cur.pref, goal);
+        if (via && via.length <= (tr.path.length - tr.node) + 3) {
+          tr.path = via; tr.node = 0; tr.prog = 0;
+          if (tr.swT == null || S.elapsed - tr.swT > 3) {
+            tr.swT = S.elapsed;
+            RC.R.popup(cur.x + 0.5, cur.y - 0.2, "분기 " + dirName(cur.pref), "#ffe6a0", 10);
+            sfx("sw");
+          }
+        }
+      }
     }
     const a = S.tiles[tr.path[Math.max(0, tr.node - 1)]], b = S.tiles[tr.path[Math.min(tr.path.length - 1, tr.node)]];
     const t = Math.min(1, tr.prog);
@@ -355,7 +380,7 @@ window.RC = window.RC || {};
     // 연기·칙칙폭폭
     tr.smokeT -= dt;
     if (tr.smokeT <= 0) {
-      tr.smokeT = 0.16;
+      tr.smokeT = 0.19;
       const [vx, vy] = RC.dirVec({ e: 4, w: 64, n: 1, s: 16 }[tr.facing]);
       RC.R.smoke(tr.x - vx * 0.35, tr.y - vy * 0.35 - 0.15, tr.facing);
       if (Math.random() < 0.5) sfx("chuff");
@@ -661,6 +686,20 @@ window.RC = window.RC || {};
     S.selectedStation = -1; S.selectedTrain = -1;
   }
 
+  function cycleJunction(tileIdx) {
+    const t = S.tiles[tileIdx];
+    if (!t) return null;
+    const dirs = junctionDirs(t);
+    if (dirs.length < 3) return null;
+    const opts = [null].concat(dirs);
+    const cur = opts.indexOf(t.pref);
+    t.pref = opts[(cur + 1) % opts.length];
+    RC.R.invalidate();
+    sfx("sw");
+    toast("분기 — " + (t.pref ? dirName(t.pref) + " 방향" : "자동"), "info");
+    return t.pref;
+  }
+
   function dirName(bit) {
     return { 1: "북", 2: "북동", 4: "동", 8: "남동", 16: "남", 32: "남서", 64: "서", 128: "북서" }[bit] || "";
   }
@@ -741,6 +780,8 @@ window.RC = window.RC || {};
       id, name: s.name, type: s.type, typeName: RC.STATION[s.type].name,
       makes: RC.STATION[s.type].makes, needs: RC.STATION[s.type].needs,
       out: s.out.length, cap: s.cap, capCost: capCost(s),
+      junction: junctionDirs(S.tiles[s.tile]).length >= 3, pref: S.tiles[s.tile].pref,
+      prefName: S.tiles[s.tile].pref ? dirName(S.tiles[s.tile].pref) : "자동",
       dests: Object.keys(groups).map((k) => ({ name: S.stations[k].name, n: groups[k].n, kind: groups[k].kind }))
     };
   }
@@ -758,7 +799,7 @@ window.RC = window.RC || {};
   RC.G = {
     S, start, init, update, summary, stationInfo, capCost, upgradeStation, cancelDrag, idx, inb, bfs, distMap, neighbors,
     tileAt, startDrag, extendDrag, endDrag, tapTile, buyTrain, buyWagon, setTool, setSpeed, togglePause,
-    addStation, connectedStations, stationPairsConnected, trainAt, junctionDirs, dirName,
+    addStation, connectedStations, stationPairsConnected, trainAt, junctionDirs, dirName, cycleJunction,
     setToast: (fn) => { toastFn = fn; }, setSfx: (fn) => { sfx = fn; },
     get tileList() { return S.tiles; }
   };

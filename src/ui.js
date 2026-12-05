@@ -505,6 +505,9 @@ window.RC = window.RC || {};
     const up = $("#scUp");
     up.textContent = info.cap >= 12 ? "대기 한도 12칸 · 최대" : "대기 한도 +1 · " + info.capCost + " G";
     up.disabled = info.cap >= 12 || S.money < info.capCost;
+    const sw = $("#scSw");
+    sw.classList.toggle("hidden", !info.junction);
+    if (info.junction) sw.textContent = "분기 · " + info.prefName;
   }
 
   function updateHint() {
@@ -599,6 +602,7 @@ window.RC = window.RC || {};
     $("#pBtnWagon").onclick = () => { G.buyWagon(); updateHUD(true); };
     $("#scClose").onclick = () => { S.selectedStation = -1; $("#stationCard").classList.add("hidden"); };
     $("#scUp").onclick = () => { if (S.selectedStation >= 0) { G.upgradeStation(S.selectedStation); updateHUD(true); } };
+    $("#scSw").onclick = () => { if (S.selectedStation >= 0) { G.cycleJunction(S.stations[S.selectedStation].tile); updateHUD(true); } };
     $("#psUp").onclick = () => { if (S.selectedStation >= 0) { G.upgradeStation(S.selectedStation); updateHUD(true); } };
     $("#btnPauseTop").onclick = () => { RC.Audio.play("click"); openPause(); };
     $("#btnMenu").onclick = () => { RC.Audio.play("click"); openPause(); };
