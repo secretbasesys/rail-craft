@@ -7,6 +7,10 @@
 - 라이브: https://secretbasesys.github.io/rail-craft/
 - 허브: `work/arcade-hub/games.json` 맨 위, `thumbs/rail-craft.webp`
 
+## v1.5.0 (2026-12-06)
+- **폰트 서브셋**: src 전체에서 쓰인 620자만 남겨 Galmuri11 493KB→14KB, Bold 162KB→12KB. 단일 HTML 1,486,265 B → 650,224 B(-56%). 화면 7종(타이틀·지도·플레이·일시정지·도움말·업적·오늘) 스크린샷으로 빠진 글자(두부) 0 확인.
+- 문구를 추가하면 `python3 subset_fonts.py` 후 `build.py`를 다시 실행해야 합니다(원본은 `src/font_src/`).
+
 ## v1.4.0 (2026-12-06)
 - **업적 12종 + 업적 화면** — 한 판/누적 기록을 저장(save.total)하고 달성 즉시 토스트·효과음. 진행 바와 `n/목표` 표시. 지역 선택 하단 `업적` 버튼.
 - 토스트 큐(한 번에 하나, 최대 3개 대기) — 업적 알림이 다른 안내에 지워지지 않음.
