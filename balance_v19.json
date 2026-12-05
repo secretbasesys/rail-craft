@@ -27,12 +27,12 @@
   {
    "status": "won",
    "stars": 2,
-   "delivered": 50,
+   "delivered": 52,
    "goal": 50,
    "lost": 1,
    "lostLimit": 18,
-   "time": 72,
-   "money": 556,
+   "time": 71,
+   "money": 693,
    "trains": 4,
    "rush": 0
   },
@@ -89,10 +89,10 @@
    "stars": 2,
    "delivered": 105,
    "goal": 105,
-   "lost": 13,
+   "lost": 14,
    "lostLimit": 26,
-   "time": 81,
-   "money": 751,
+   "time": 83,
+   "money": 830,
    "trains": 4,
    "rush": 1
   }
@@ -127,10 +127,10 @@
    "stars": 2,
    "delivered": 57,
    "goal": 57,
-   "lost": 3,
+   "lost": 5,
    "lostLimit": 16,
-   "time": 87,
-   "money": 536,
+   "time": 89,
+   "money": 779,
    "trains": 4,
    "rush": 0
   },
