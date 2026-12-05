@@ -3,7 +3,7 @@ window.RC = window.RC || {};
 (function (RC) {
   "use strict";
 
-  RC.VERSION = "v1.3.0";
+  RC.VERSION = "v1.4.0";
   RC.BASE = 32;                      // 아트 타일 원본 크기
   RC.W = 11; RC.H = 9;               // 모든 스테이지 공통 그리드
 
@@ -209,6 +209,22 @@ window.RC = window.RC || {};
     { key: "crowded", name: "붐비는 날", desc: "역 대기 한도 4칸", cap: 4 },
     { key: "longhaul", name: "긴 노선", desc: "화물 값 +30%", pay: 1.3 },
     { key: "rush", name: "잦은 적체", desc: "화물 생산 +45% · 한도 5칸", rate: 0.69, cap: 5 }
+  ];
+
+  // 업적 — 누적 기록과 한 판 기록
+  RC.ACH = [
+    { id: "first", name: "첫 배달", desc: "화물을 처음 나르기", goal: 1, of: "firstPay" },
+    { id: "hundred", name: "백 번의 배달", desc: "누적 화물 100개", goal: 100, of: "delivered" },
+    { id: "star3", name: "완벽한 배차", desc: "한 지역에서 별 3개", goal: 1, of: "perfect" },
+    { id: "star9", name: "노선의 달인", desc: "별 9개 모으기", goal: 9, of: "stars" },
+    { id: "combo10", name: "연속 10", desc: "한 판에서 10연속 배달", goal: 10, of: "comboMax" },
+    { id: "clean", name: "무결점 완주", desc: "적체 0으로 지역 완주", goal: 1, of: "clean" },
+    { id: "fleet", name: "차량기지", desc: "기차 5대 보유", goal: 5, of: "trainsMax" },
+    { id: "warehouse", name: "큰 창고", desc: "역 한도 10칸", goal: 10, of: "capMax" },
+    { id: "endless50", name: "무한 배차 50", desc: "무한 배차에서 50개 운송", goal: 50, of: "endless" },
+    { id: "daily", name: "오늘의 기관사", desc: "오늘의 노선 완주", goal: 1, of: "daily" },
+    { id: "wagon3", name: "만재 화차", desc: "화차 3칸까지 확장", goal: 3, of: "wagons" },
+    { id: "all8", name: "대륙 횡단", desc: "8지역 모두 완주", goal: 8, of: "clears" }
   ];
 
   RC.PAY_BASE = 24;

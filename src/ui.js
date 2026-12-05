@@ -6,7 +6,7 @@ window.RC = window.RC || {};
   const $$ = (q) => Array.prototype.slice.call(document.querySelectorAll(q));
   const G = RC.G, S = RC.G.S;
   const SAVE_KEY = "rc_save_v1";
-  let save = { stars: {}, last: 0, endlessBest: 0, endlessPlays: 0, daily: {}, tipSeen: false };
+  let save = { stars: {}, last: 0, endlessBest: 0, endlessPlays: 0, daily: {}, tipSeen: false, ach: {}, total: {} };
   let playing = false, curDef = null, curOpts = null;
   const mode = () => (curOpts && curOpts.mode) || "campaign";
   let lastFrame = 0, hudT = 0, panelT = 0, hintOn = false, ended = false;
@@ -19,6 +19,35 @@ window.RC = window.RC || {};
       if (raw) save = Object.assign(save, JSON.parse(raw));
     } catch (e) {}
   }
+  function total(k) {
+    save.total = save.total || {};
+    return save.total[k] || 0;
+  }
+  function bump(k, v, mode) {
+    save.total = save.total || {};
+    if (mode === "max") save.total[k] = Math.max(save.total[k] || 0, v);
+    else save.total[k] = (save.total[k] || 0) + v;
+  }
+  function achOf(id) { return RC.ACH.find((a) => a.id === id); }
+  function checkAch(notify) {
+    let got = [];
+    RC.ACH.forEach((a) => {
+      if (save.ach[a.id]) return;
+      let cur = 0;
+      if (a.of === "firstPay") cur = total("firstPay") ? 1 : 0;
+      else cur = save.total[a.of] || 0;
+      if (cur >= a.goal) {
+        save.ach[a.id] = 1;
+        got.push(a);
+      }
+    });
+    if (got.length) {
+      writeSave();
+      got.forEach((a, i) => setTimeout(() => { toast("업적 — " + a.name, "good"); RC.Audio.play("star"); }, i * 260));
+    }
+    return got;
+  }
+
   function writeSave() {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
   }
@@ -39,12 +68,12 @@ window.RC = window.RC || {};
   }
 
   function show(id) {
-    ["scrTitle", "scrMap", "scrPause", "scrDaily", "scrEndless", "scrResult", "scrHelp"].forEach((s) => {
+    ["scrTitle", "scrMap", "scrPause", "scrDaily", "scrEndless", "scrResult", "scrHelp", "scrAch"].forEach((s) => {
       $("#" + s).classList.toggle("hidden", s !== id);
     });
   }
   function hideScreens() {
-    ["scrTitle", "scrMap", "scrPause", "scrDaily", "scrEndless", "scrResult", "scrHelp"].forEach((s) => $("#" + s).classList.add("hidden"));
+    ["scrTitle", "scrMap", "scrPause", "scrDaily", "scrEndless", "scrResult", "scrHelp", "scrAch"].forEach((s) => $("#" + s).classList.add("hidden"));
   }
 
   let pendingToast = null;
@@ -53,16 +82,30 @@ window.RC = window.RC || {};
     return el && !el.classList.contains("hidden") && !el.classList.contains("hide");
   }
 
+  const toastQ = [];
+  let toastTimer = null;
   function toast(msg, kind) {
     if (!msg) return;
     if (introVisible()) { pendingToast = { msg: msg, kind: kind }; return; }
+    toastQ.push({ msg: msg, kind: kind });
+    while (toastQ.length > 3) toastQ.shift();
+    pumpToast();
+  }
+
+  function pumpToast() {
+    if (toastTimer || !toastQ.length) return;
+    const item = toastQ.shift();
     const box = $("#toasts");
     const el = document.createElement("div");
-    el.className = "toast " + (kind || "");
-    el.textContent = msg;
+    el.className = "toast " + (item.kind || "");
+    el.textContent = item.msg;
     box.appendChild(el);
     while (box.children.length > 1) box.removeChild(box.firstChild);
-    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 2800);
+    toastTimer = setTimeout(() => {
+      if (el.parentNode) el.parentNode.removeChild(el);
+      toastTimer = null;
+      pumpToast();
+    }, 2200);
   }
 
   function fmtTime(t) {
@@ -207,7 +250,7 @@ window.RC = window.RC || {};
         '<p>화물 ' + d.goal + "개 · " + fmtTime(d.time) + (best ? " · 최고 " + fmtTime(best) : "") + "</p>" +
         '<p class="sc-star-note">별 3 — 적체 0 · ' + fmtTime(Math.round(d.time * 0.74)) + " 이내</p>" +
         '<div class="sc-stars">' + starsOf(st) + "</div>" +
-        (unlocked ? '<span class="sc-go">출발</span>' : '<span class="sc-lock">🔒</span>');
+        (unlocked ? '<span class="sc-go">출발</span>' : '<span class="sc-lock">잠김</span>');
       card.onclick = () => {
         RC.Audio.unlock(); RC.Audio.play("click");
         if (!unlocked) { toast("이전 지역을 완주하면 열립니다", "info"); return; }
@@ -258,6 +301,36 @@ window.RC = window.RC || {};
     show("scrEndless");
   }
 
+  function openAch() {
+    buildAch();
+    show("scrAch");
+  }
+
+  function achProgress(a) {
+    let cur = 0;
+    if (a.of === "firstPay") cur = total("firstPay") ? 1 : 0;
+    else cur = save.total[a.of] || 0;
+    return Math.min(a.goal, cur);
+  }
+
+  function buildAch() {
+    const box = $("#achBody");
+    box.innerHTML = "";
+    let got = 0;
+    RC.ACH.forEach((a) => {
+      const cur = achProgress(a);
+      const on = !!save.ach[a.id];
+      if (on) got++;
+      const el = document.createElement("div");
+      el.className = "ach" + (on ? " on" : "");
+      const pct = Math.round((cur / a.goal) * 100);
+      el.innerHTML = '<div class="ico">' + (on ? "★" : "☆") + '</div><div class="txt"><b>' + a.name + '</b><p>' + a.desc + '</p>' +
+        '<div class="bar"><u style="width:' + pct + '%"></u></div></div><div class="num">' + cur + "/" + a.goal + "</div>";
+      box.appendChild(el);
+    });
+    $("#achSub").textContent = got + " / " + RC.ACH.length + " 달성";
+  }
+
   function openHelp() { show("scrHelp"); }
 
   // ── 결과 ──────────────────────────────────────────────
@@ -265,27 +338,43 @@ window.RC = window.RC || {};
     ended = true;
     playing = false;
     G.cancelDrag();
-    $("#stationCard").classList.add("hidden");
-    try { updateHUD(true); } catch (e) {}
     const win = result === "won";
+    // 한 판 결과 저장
     if (mode() === "campaign" && win) {
       save.stars[curDef.id] = Math.max(save.stars[curDef.id] || 0, stars);
       save.best = save.best || {};
       if (!save.best[curDef.id] || S.time < save.best[curDef.id]) save.best[curDef.id] = Math.round(S.time);
       save.last = Math.min(RC.STAGES.length - 1, curDef.id + 1);
-      writeSave();
     }
     if (mode() === "endless") {
       save.endlessBest = Math.max(save.endlessBest || 0, S.delivered);
       save.endlessPlays = (save.endlessPlays || 0) + 1;
-      writeSave();
     }
     if (mode() === "daily") {
       const day = curDef.dayKey;
       save.daily[day] = save.daily[day] || { best: 0, plays: 0 };
       save.daily[day].best = Math.max(save.daily[day].best || 0, S.delivered);
-      writeSave();
     }
+    // 누적 기록
+    bump("delivered", S.delivered);
+    bump("comboMax", S.combo, "max");
+    bump("trainsMax", S.trains.length, "max");
+    bump("capMax", Math.max.apply(null, S.stations.map((x) => x.cap)), "max");
+    bump("wagons", S.wagonLv, "max");
+    if (S.delivered > 0) bump("firstPay", 1);
+    if (mode() === "campaign") {
+      const vals = Object.keys(save.stars).map((k) => save.stars[k] || 0);
+      save.total.stars = vals.reduce((a, b) => a + b, 0);
+      save.total.clears = vals.filter((v) => v > 0).length;
+      save.total.perfect = vals.filter((v) => v >= 3).length;
+      if (win && S.lost === 0) bump("clean", 1);
+    }
+    if (mode() === "endless") bump("endless", S.delivered, "max");
+    if (mode() === "daily" && win) bump("daily", 1);
+    writeSave();
+    checkAch(true);
+    $("#stationCard").classList.add("hidden");
+    try { updateHUD(true); } catch (e) {}
     setTimeout(() => {
       showResult(win, stars);
     }, win ? 900 : 700);
@@ -371,6 +460,7 @@ window.RC = window.RC || {};
     $("#btnWagon").classList.toggle("dim", st.money < S.wagonCost || S.wagonLv >= 3);
     setText("trainCost", String(S.trainCost));
     setText("wagonCost", String(S.wagonCost));
+    if (S.combo >= 10 && !save.ach.combo10) { bump("comboMax", S.combo, "max"); checkAch(true); }
     updateStationBoard();
     updateTrainStrip();
     updateGoalBar(st);
@@ -596,14 +686,14 @@ window.RC = window.RC || {};
 
     $("#btnBuild").onclick = () => { G.setTool("build"); $("#btnBuild").classList.add("on"); $("#btnRemove").classList.remove("on"); RC.Audio.play("click"); };
     $("#btnRemove").onclick = () => { G.setTool("remove"); $("#btnRemove").classList.add("on"); $("#btnBuild").classList.remove("on"); RC.Audio.play("click"); toast("철거할 선로를 탭하거나 드래그하세요", "info"); };
-    $("#btnTrain").onclick = () => { G.buyTrain(); updateHUD(true); };
-    $("#btnWagon").onclick = () => { G.buyWagon(); updateHUD(true); };
-    $("#pBtnTrain").onclick = () => { G.buyTrain(); updateHUD(true); };
-    $("#pBtnWagon").onclick = () => { G.buyWagon(); updateHUD(true); };
+    $("#btnTrain").onclick = () => { G.buyTrain(); bump("trainsMax", S.trains.length, "max"); checkAch(true); updateHUD(true); };
+    $("#btnWagon").onclick = () => { G.buyWagon(); bump("wagons", S.wagonLv, "max"); checkAch(true); updateHUD(true); };
+    $("#pBtnTrain").onclick = () => { G.buyTrain(); bump("trainsMax", S.trains.length, "max"); checkAch(true); updateHUD(true); };
+    $("#pBtnWagon").onclick = () => { G.buyWagon(); bump("wagons", S.wagonLv, "max"); checkAch(true); updateHUD(true); };
     $("#scClose").onclick = () => { S.selectedStation = -1; $("#stationCard").classList.add("hidden"); };
-    $("#scUp").onclick = () => { if (S.selectedStation >= 0) { G.upgradeStation(S.selectedStation); updateHUD(true); } };
+    $("#scUp").onclick = () => { if (S.selectedStation >= 0) { G.upgradeStation(S.selectedStation); bump("capMax", S.stations[S.selectedStation].cap, "max"); checkAch(true); updateHUD(true); } };
     $("#scSw").onclick = () => { if (S.selectedStation >= 0) { G.cycleJunction(S.stations[S.selectedStation].tile); updateHUD(true); } };
-    $("#psUp").onclick = () => { if (S.selectedStation >= 0) { G.upgradeStation(S.selectedStation); updateHUD(true); } };
+    $("#psUp").onclick = () => { if (S.selectedStation >= 0) { G.upgradeStation(S.selectedStation); bump("capMax", S.stations[S.selectedStation].cap, "max"); checkAch(true); updateHUD(true); } };
     $("#btnPauseTop").onclick = () => { RC.Audio.play("click"); openPause(); };
     $("#btnMenu").onclick = () => { RC.Audio.play("click"); openPause(); };
     $("#btnSpeed").onclick = () => {
@@ -624,6 +714,8 @@ window.RC = window.RC || {};
     $("#btnMapDaily").onclick = () => openDaily();
     $("#btnMapEndless").onclick = () => openEndless();
     $("#btnMapHelp").onclick = () => openHelp();
+    $("#btnMapAch").onclick = () => openAch();
+    $("#btnAchClose").onclick = () => showMap();
     $("#btnDailyClose").onclick = () => showMap();
     $("#btnDailyStart").onclick = () => { RC.Audio.unlock(); startDaily(); };
     $("#btnEndlessClose").onclick = () => showMap();
