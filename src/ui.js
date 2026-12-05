@@ -6,7 +6,7 @@ window.RC = window.RC || {};
   const $$ = (q) => Array.prototype.slice.call(document.querySelectorAll(q));
   const G = RC.G, S = RC.G.S;
   const SAVE_KEY = "rc_save_v1";
-  let save = { stars: {}, last: 0, endlessBest: 0, endlessPlays: 0, daily: {}, tipSeen: false, ach: {}, total: {} };
+  let save = { stars: {}, starsM: {}, last: 0, endlessBest: 0, endlessPlays: 0, daily: {}, tipSeen: false, ach: {}, total: {}, diff: "normal" };
   let playing = false, curDef = null, curOpts = null;
   const mode = () => (curOpts && curOpts.mode) || "campaign";
   let lastFrame = 0, hudT = 0, panelT = 0, hintOn = false, ended = false;
@@ -68,12 +68,12 @@ window.RC = window.RC || {};
   }
 
   function show(id) {
-    ["scrTitle", "scrMap", "scrPause", "scrDaily", "scrEndless", "scrResult", "scrHelp", "scrAch"].forEach((s) => {
+    ["scrTitle", "scrMap", "scrPause", "scrDaily", "scrEndless", "scrResult", "scrHelp", "scrAch", "scrCodex"].forEach((s) => {
       $("#" + s).classList.toggle("hidden", s !== id);
     });
   }
   function hideScreens() {
-    ["scrTitle", "scrMap", "scrPause", "scrDaily", "scrEndless", "scrResult", "scrHelp", "scrAch"].forEach((s) => $("#" + s).classList.add("hidden"));
+    ["scrTitle", "scrMap", "scrPause", "scrDaily", "scrEndless", "scrResult", "scrHelp", "scrAch", "scrCodex"].forEach((s) => $("#" + s).classList.add("hidden"));
   }
 
   let pendingToast = null;
@@ -120,9 +120,11 @@ window.RC = window.RC || {};
   }
 
   // ── 시작 ──────────────────────────────────────────────
-  function startStage(i) {
-    const def = RC.STAGES[i];
-    curDef = def; curOpts = { mode: "campaign", stageIndex: i, seed: 1000 + i * 37, tutorial: (i === 0 && !save.tipSeen) };
+  function startStage(i, master) {
+    const base = RC.STAGES[i];
+    const def = master ? RC.masterDef(base) : base;
+    curDef = def;
+    curOpts = { mode: "campaign", stageIndex: i, seed: 1000 + i * 37, tutorial: (i === 0 && !save.tipSeen), master: !!master };
     beginPlay();
   }
 
@@ -155,6 +157,7 @@ window.RC = window.RC || {};
     $("#panel").classList.remove("hidden");
     $("#hint").classList.add("hidden");
     $("#stationCard").classList.add("hidden");
+    $("#trainCard").classList.add("hidden");
     G.setToast(toast); G.setSfx(RC.Audio.play);
     G.start(curDef, curOpts);
     S.speed = 1; S.tool = "build";
@@ -183,9 +186,9 @@ window.RC = window.RC || {};
   let introTimer = null;
   function showStageIntro() {
     const el = $("#stageIntro");
-    const kicker = mode() === "endless" ? "ENDLESS" : mode() === "daily" ? "TODAY'S ROUTE" : "STAGE " + (curDef.id + 1);
+    const kicker = mode() === "endless" ? "ENDLESS" : mode() === "daily" ? "TODAY'S ROUTE" : (S.master ? "MASTER · STAGE " + (curDef.id + 1) : "STAGE " + (curDef.id + 1));
     el.innerHTML = '<span class="si-kicker">' + kicker + "</span><h3>" + curDef.name + "</h3>" +
-      "<p>" + (curDef.goal ? "화물 " + curDef.goal + "개 운송 · " + fmtTime(curDef.time) + " · 별 3까지 적체 0" : "5분 · 적체 8회까지") + "</p>";
+      "<p>" + (curDef.goal ? "화물 " + curDef.goal + "개 운송 · " + fmtTime(curDef.time) + " · 별 3까지 적체 0" : "최대 5분 · 적체 12회까지") + "</p>";
     el.classList.remove("hidden", "hide");
     el.style.display = "";
     requestAnimationFrame(() => {
@@ -214,6 +217,8 @@ window.RC = window.RC || {};
     $("#goalBar").classList.add("hidden");
     $("#panel").classList.add("hidden");
     $("#hint").classList.add("hidden");
+    $("#stationCard").classList.add("hidden");
+    $("#trainCard").classList.add("hidden");
     buildStageGrid();
     show("scrMap");
     updateTitleMeta();
@@ -226,39 +231,57 @@ window.RC = window.RC || {};
     $("#metaStars").textContent = st;
     $("#metaBest").textContent = save.endlessBest || 0;
     $("#btnContinue").classList.toggle("hidden", !cleared);
+    const got = Object.keys(save.ach || {}).length;
+    $("#achTitleN").textContent = got + "/" + RC.ACH.length;
+  }
+
+  function starsSum(map) {
+    return Object.keys(map || {}).reduce((a, k) => a + (map[k] || 0), 0);
+  }
+
+  function setDiff(d) {
+    save.diff = d === "master" ? "master" : "normal";
+    writeSave();
+    buildStageGrid();
   }
 
   function buildStageGrid() {
     const g = $("#stageGrid");
     g.innerHTML = "";
-    RC.STAGES.forEach((d, i) => {
+    const master = save.diff === "master";
+    $$("#diffToggle button").forEach((b) => b.classList.toggle("on", b.dataset.d === (master ? "master" : "normal")));
+    const note = $("#diffNote");
+    if (note) note.textContent = master ? "예산 -25% · 화물 +25% · 목표 +25%" : "예산 · 목표 기본";
+    document.body.classList.toggle("master-mode", master);
+    RC.STAGES.forEach((base, i) => {
       const unlocked = i === 0 || (save.stars[i - 1] || 0) >= 1;
-      const st = save.stars[i] || 0;
+      const st = master ? (save.starsM[i] || 0) : (save.stars[i] || 0);
+      const d = master ? RC.masterDef(base) : base;
       const card = document.createElement("button");
-      card.className = "stage-card" + (unlocked ? "" : " locked");
+      card.className = "stage-card" + (unlocked ? "" : " locked") + (master ? " mcard" : "");
       card.dataset.stage = i;
       const bg = {
         plain: "linear-gradient(135deg,#cdeeb2,#98d47a)", river: "linear-gradient(135deg,#c9e8f8,#8cc7e6)",
         coal: "linear-gradient(135deg,#d9d2c2,#a9a394)", iron: "linear-gradient(135deg,#f3d2b6,#dba57e)",
         port: "linear-gradient(135deg,#cfeaf0,#9bcfdc)", canyon: "linear-gradient(135deg,#f5e0b0,#dcb87a)",
         snow: "linear-gradient(135deg,#f2f7fd,#c9dcec)", metro: "linear-gradient(135deg,#e7dcf7,#bdb2e0)"
-      }[d.biome];
-      const best = (save.best || {})[i];
+      }[base.biome];
+      const best = (save.bestM || {})[i];
       card.innerHTML = '<div class="sc-bg" style="background:' + bg + '"></div>' +
-        '<span class="sc-no">' + (i + 1) + " · " + RC.BIOME_NAME[d.biome] + "</span>" +
-        "<h3>" + d.name + "</h3><p>" + d.sub + "</p>" +
-        '<p>화물 ' + d.goal + "개 · " + fmtTime(d.time) + (best ? " · 최고 " + fmtTime(best) : "") + "</p>" +
-        '<p class="sc-star-note">별 3 — 적체 0 · ' + fmtTime(Math.round(d.time * 0.74)) + " 이내</p>" +
+        '<span class="sc-no">' + (i + 1) + " · " + RC.BIOME_NAME[base.biome] + (master ? ' <b class="sc-mtag">특급</b>' : "") + "</span>" +
+        "<h3>" + base.name + "</h3><p>" + base.sub + "</p>" +
+        '<p>화물 ' + d.goal + "개 · " + fmtTime(d.time) + " · 예산 " + d.budget + (best ? " · 최고 " + fmtTime(best) : "") + "</p>" +
+        '<p class="sc-star-note">별 3 — 적체 0 · ' + fmtTime(Math.round(d.time * 0.74)) + " 이내" + (master ? " · 별 따로 쌓임" : "") + "</p>" +
         '<div class="sc-stars">' + starsOf(st) + "</div>" +
-        (unlocked ? '<span class="sc-go">출발</span>' : '<span class="sc-lock">잠김</span>');
+        (unlocked ? '<span class="sc-go">' + (master ? "특급 출발" : "출발") + "</span>" : '<span class="sc-lock">잠김</span>');
       card.onclick = () => {
         RC.Audio.unlock(); RC.Audio.play("click");
         if (!unlocked) { toast("이전 지역을 완주하면 열립니다", "info"); return; }
-        startStage(i);
+        startStage(i, master);
       };
       g.appendChild(card);
     });
-    $("#mapStars").textContent = Object.keys(save.stars).reduce((a, k) => a + (save.stars[k] || 0), 0);
+    $("#mapStars").textContent = starsSum(master ? save.starsM : save.stars);
   }
 
   function openSheet(id) { show(id); }
@@ -305,7 +328,6 @@ window.RC = window.RC || {};
     buildAch();
     show("scrAch");
   }
-
   function achProgress(a) {
     let cur = 0;
     if (a.of === "firstPay") cur = total("firstPay") ? 1 : 0;
@@ -333,6 +355,54 @@ window.RC = window.RC || {};
 
   function openHelp() { show("scrHelp"); }
 
+  // ── 철도 도감 ──────────────────────────────────────────
+  let codexTab = "cargo";
+  function openCodex(tab) {
+    save.total = save.total || {};
+    if (!save.total.codex) { save.total.codex = 1; writeSave(); }
+    buildCodex(tab || codexTab);
+    show("scrCodex");
+    checkAch(true);
+  }
+
+  function buildCodex(tab) {
+    codexTab = tab;
+    $$("#codexTabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+    const box = $("#codexBody");
+    const sub = $("#codexSub");
+    const ic = (k) => '<img src="' + (RC_ASSETS["cargo_" + k] || "") + '" alt="">';
+    const sic = (t) => '<img src="' + (RC_ASSETS["st_" + t] || "") + '" alt="">';
+    if (tab === "cargo") {
+      sub.textContent = "화물 5종 — 생산에서 소비까지";
+      box.innerHTML = '<p class="cx-lead">소비처가 없으면 화물은 쌓이지 않고 사라집니다. 사슬을 끝까지 이으세요.</p>' +
+        RC.CODEX.cargo.map((c) => '<div class="cx-row">' + ic(c.kind) +
+          '<div class="cx-t"><b>' + RC.CARGO[c.kind].name + '</b><span>' + c.from + " → " + c.to + '</span></div>' +
+          '<p>' + c.note + '</p></div>').join("") +
+        '<div class="cx-chain">밀 → 마을 · 석탄 → 제철소 → 강철 → 항구 → 생선 → 마을·도시 · 여행객 → 도시</div>';
+    } else if (tab === "stations") {
+      sub.textContent = "역 6종 — 생산·가공·소비";
+      box.innerHTML = RC.CODEX.stations.map((s) => '<div class="cx-row">' + sic(s.type) +
+        '<div class="cx-t"><b>' + RC.STATION[s.type].name + ' <em class="cx-role r-' + s.type + '">' + s.role + '</em></b>' +
+        '<span>' + s.line + '</span></div><p>' + s.note + '</p></div>').join("") +
+        '<p class="cx-foot">가공역은 원료가 도착하면 다음 가공이 25% 빨라지고, 연기가 짙어집니다.</p>';
+    } else if (tab === "terrain") {
+      sub.textContent = "지형 4종 — 선로 값";
+      const col = { grass: "#98d47a", forest: "#4f8f52", water: "#6fb6da", rock: "#9a8f7e" };
+      box.innerHTML = '<p class="cx-lead">선로는 지날 때마다 값을 치릅니다. 철거하면 60%를 돌려받습니다.</p>' +
+        RC.CODEX.terrain.map((t) => '<div class="cx-row"><i class="cx-sw" style="background:' + col[t.key] + '"></i>' +
+          '<div class="cx-t"><b>' + RC.TERRAIN[t.key].name + '</b><span>' + RC.TERRAIN[t.key].cost + ' G / 칸</span></div>' +
+          '<p>' + t.note + '</p></div>').join("");
+    } else {
+      sub.textContent = "특수 기믹 — 알고 있으면 빠릅니다";
+      box.innerHTML = RC.CODEX.gimmick.map((g) => '<div class="cx-gim"><b>' + g.name + '</b><p>' + g.desc + '</p></div>').join("");
+    }
+  }
+
+  function closeCodex() {
+    if (playing) { show("scrPause"); S.paused = true; }
+    else { show("scrTitle"); updateTitleMeta(); }
+  }
+
   // ── 결과 ──────────────────────────────────────────────
   function onEnd(result, stars) {
     ended = true;
@@ -341,10 +411,17 @@ window.RC = window.RC || {};
     const win = result === "won";
     // 한 판 결과 저장
     if (mode() === "campaign" && win) {
-      save.stars[curDef.id] = Math.max(save.stars[curDef.id] || 0, stars);
-      save.best = save.best || {};
-      if (!save.best[curDef.id] || S.time < save.best[curDef.id]) save.best[curDef.id] = Math.round(S.time);
-      save.last = Math.min(RC.STAGES.length - 1, curDef.id + 1);
+      if (S.master) {
+        save.starsM = save.starsM || {};
+        save.starsM[curDef.id] = Math.max(save.starsM[curDef.id] || 0, stars);
+        save.bestM = save.bestM || {};
+        if (!save.bestM[curDef.id] || S.time < save.bestM[curDef.id]) save.bestM[curDef.id] = Math.round(S.time);
+      } else {
+        save.stars[curDef.id] = Math.max(save.stars[curDef.id] || 0, stars);
+        save.best = save.best || {};
+        if (!save.best[curDef.id] || S.time < save.best[curDef.id]) save.best[curDef.id] = Math.round(S.time);
+        save.last = Math.min(RC.STAGES.length - 1, curDef.id + 1);
+      }
     }
     if (mode() === "endless") {
       save.endlessBest = Math.max(save.endlessBest || 0, S.delivered);
@@ -367,8 +444,12 @@ window.RC = window.RC || {};
       save.total.stars = vals.reduce((a, b) => a + b, 0);
       save.total.clears = vals.filter((v) => v > 0).length;
       save.total.perfect = vals.filter((v) => v >= 3).length;
+      save.total.masterClears = Object.keys(save.starsM || {}).filter((k) => (save.starsM[k] || 0) > 0).length;
       if (win && S.lost === 0) bump("clean", 1);
     }
+    bump("goldTotal", Math.round(S.stats.earned));
+    bump("express", S.stats.express || 0);
+    bump("rush", S.rushDone || 0);
     if (mode() === "endless") bump("endless", S.delivered, "max");
     if (mode() === "daily" && win) bump("daily", 1);
     writeSave();
@@ -382,7 +463,7 @@ window.RC = window.RC || {};
 
   function showResult(win, stars) {
     $("#resultKicker").textContent = mode() === "endless" ? (win ? "DISPATCH COMPLETE" : "DISPATCH OVER")
-      : mode() === "daily" ? "TODAY'S ROUTE" : (win ? "STAGE CLEAR" : "TIME UP");
+      : mode() === "daily" ? "TODAY'S ROUTE" : (S.master ? (win ? "MASTER CLEAR" : "MASTER · TIME UP") : (win ? "STAGE CLEAR" : "TIME UP"));
     let title = win ? curDef.name + " 완주" : curDef.name + " · 시간 초과";
     if (mode() === "endless") title = win ? "배차 종료" : "배차 종료 — 적체 " + S.lost + "회";
     if (mode() === "daily") title = "오늘의 노선 · " + S.delivered + "개 운송";
@@ -407,13 +488,14 @@ window.RC = window.RC || {};
     }
     if (mode() === "endless") note = "최고 기록 " + (save.endlessBest || 0) + "개 · 다시 도전해 보세요.";
     if (mode() === "daily") note = "오늘 최고 " + ((save.daily[curDef.dayKey] || {}).best || 0) + "개";
+    if (S.master && mode() === "campaign") note = "특급 별 " + ((save.starsM || {})[curDef.id] || 0) + "/3 · 일반 별과 따로 쌓입니다";
     $("#resultNote").textContent = note;
     const hasNext = mode() === "campaign" && win && curDef.id < RC.STAGES.length - 1;
     const otherMode = mode() !== "campaign";
     $("#btnNext").classList.toggle("hidden", !(hasNext || otherMode));
     $("#btnNext").textContent = hasNext ? "다음 지역" : "다시 도전";
     $("#btnNext").onclick = () => {
-      if (hasNext) startStage(curDef.id + 1);
+      if (hasNext) startStage(curDef.id + 1, S.master);
       else if (otherMode) beginPlay();
       else showMap();
     };
@@ -465,6 +547,7 @@ window.RC = window.RC || {};
     updateTrainStrip();
     updateGoalBar(st);
     updateStationCard();
+    updateTrainCard();
     // 데스크톱 패널
     if (document.body.classList.contains("desktop") && !$("#panel").classList.contains("hidden")) {
       setText("panelStage", curDef.name);
@@ -479,12 +562,14 @@ window.RC = window.RC || {};
         ps.classList.remove("hidden");
         setText("psName", info.name + " · " + info.out + "/" + info.cap);
         const psu = $("#psUp");
-        psu.textContent = info.cap >= 12 ? "한도 최대" : "대기 한도 +1 · " + info.capCost + " G";
-        psu.disabled = info.cap >= 12 || S.money < info.capCost;
+        const capMax = mode() === "endless" ? 16 : 12;
+        psu.textContent = info.cap >= capMax ? "한도 최대" : "대기 한도 +1 · " + info.capCost + " G";
+        psu.disabled = info.cap >= capMax || S.money < info.capCost;
       } else ps.classList.add("hidden");
       setText("pWagonCost", S.wagonCost + " G");
       updatePanel();
       updateStationCard();
+      updateTrainCard();
     }
   }
 
@@ -532,20 +617,28 @@ window.RC = window.RC || {};
     if (document.body.classList.contains("desktop")) return;
     const box = $("#tsList");
     if (!box) return;
-    let sig = S.trains.length + "#" + S.trains.map((t) => t.state + ":" + t.cargo.length + ":" + (t.hold ? 1 : 0)).join(",");
+    let sig = S.trains.length + "#" + S.trains.map((t) => t.state + ":" + t.cargo.length + ":" + (t.hold ? 1 : 0) + ":" + (t.express ? 1 : 0) + ":" + (S.selectedTrain === t.id ? 1 : 0)).join(",");
     if (sig === tsSig) return;
     tsSig = sig;
     box.innerHTML = "";
     S.trains.forEach((tr, i) => {
-      const el = document.createElement("div");
-      el.className = "ts-chip" + (tr.hold ? " hold" : "");
+      const el = document.createElement("button");
+      el.className = "ts-chip" + (tr.hold ? " hold" : "") + (tr.express ? " exp" : "") + (S.selectedTrain === tr.id ? " sel" : "");
       let label = "대기";
       if (tr.state === "move") label = "운송 중";
       else if (tr.state === "haul") label = "빈차 이동";
       else if (tr.state === "load" || tr.state === "deliver") label = "상하차";
       else if (tr.hold) label = "정지";
       const cargo = tr.cargo.map((c) => '<img class="c" src="' + RC_ASSETS["cargo_" + c.kind] + '" alt="">').join("");
-      el.innerHTML = '<img class="t" src="' + RC_ASSETS["ui_train"] + '" alt=""><b>' + (i + 1) + '</b>' + label + cargo;
+      const col = RC.TRAIN_COLORS[((tr.num || 1) - 1) % RC.TRAIN_COLORS.length];
+      el.innerHTML = '<span class="tno" style="background:' + col + '">' + (tr.num || (i + 1)) + '</span><b>' +
+        (tr.express ? "급행" : label) + '</b>' + cargo;
+      el.onclick = () => {
+        S.selectedTrain = S.selectedTrain === tr.id ? null : tr.id;
+        S.selectedStation = -1;
+        RC.Audio.play("click");
+        tsSig = ""; updateHUD(true);
+      };
       box.appendChild(el);
     });
     if (!S.trains.length) box.innerHTML = '<div class="ts-chip">기차 없음 — 기차를 추가하세요</div>';
@@ -576,8 +669,7 @@ window.RC = window.RC || {};
 
   function updateStationCard() {
     const card = $("#stationCard");
-    if (S.selectedStation < 0) { card.classList.add("hidden"); return; }
-    if (!document.body.classList.contains("desktop")) {
+    if (S.selectedStation < 0) { card.classList.add("hidden"); return; }    if (!document.body.classList.contains("desktop")) {
       const barEl = $("#bottomBar");
       const bh = barEl ? Math.round(window.innerHeight - barEl.getBoundingClientRect().top) : 66;
       card.style.top = "auto";
@@ -593,11 +685,52 @@ window.RC = window.RC || {};
     const dests = info.dests.map((d) => d.name + " " + d.n).join(" · ");
     $("#scRow").innerHTML = makes + needs + '<span style="font-size:10px;color:#7a6248">대기 ' + info.out + "/" + info.cap + (dests ? " · " + dests : "") + "</span>";
     const up = $("#scUp");
-    up.textContent = info.cap >= 12 ? "대기 한도 12칸 · 최대" : "대기 한도 +1 · " + info.capCost + " G";
-    up.disabled = info.cap >= 12 || S.money < info.capCost;
+    const capMax = mode() === "endless" ? 16 : 12;
+    up.textContent = info.cap >= capMax ? "대기 한도 " + capMax + "칸 · 최대" : "대기 한도 +1 · " + info.capCost + " G";
+    up.disabled = info.cap >= capMax || S.money < info.capCost;
     const sw = $("#scSw");
     sw.classList.toggle("hidden", !info.junction);
     if (info.junction) sw.textContent = "분기 · " + info.prefName;
+  }
+
+  let tcSig = "";
+  function trainStateLabel(tr) {
+    if (tr.hold) return "정지";
+    if (tr.state === "move") return "운송 중";
+    if (tr.state === "haul") return "빈차 이동";
+    if (tr.state === "load" || tr.state === "deliver") return "상하차";
+    return "대기";
+  }
+
+  function updateTrainCard() {
+    const card = $("#trainCard");
+    if (!playing || S.status !== "play" || !S.selectedTrain) { card.classList.add("hidden"); tcSig = ""; return; }
+    const info = G.trainInfo(S.selectedTrain);
+    if (!info) { S.selectedTrain = null; card.classList.add("hidden"); return; }
+    if (!document.body.classList.contains("desktop")) {
+      const barEl = $("#bottomBar");
+      const bh = barEl ? Math.round(window.innerHeight - barEl.getBoundingClientRect().top) : 66;
+      card.style.top = "auto";
+      card.style.bottom = (bh + 6) + "px";
+    }
+    card.classList.remove("hidden");
+    const sig = [info.num, info.express, info.hold, info.state, info.cargo.length, info.cap, info.dest,
+      Math.round(S.money), info.expressCost, info.wagonCost, info.wagonMax].join("|");
+    if (sig === tcSig) return;
+    tcSig = sig;
+    $("#tcName").textContent = "열차 " + info.num + (info.express ? " · 급행" : "");
+    $("#tcState").textContent = trainStateLabel(G.findTrain(info.id));
+    const cargo = info.cargo.map((k) => '<img class="ci" src="' + RC_ASSETS["cargo_" + k] + '" alt="">').join("");
+    $("#tcRow").innerHTML = (cargo || '<span class="tc-empty">빈차</span>') +
+      '<span class="tc-cap">화물 ' + info.cargo.length + "/" + info.cap + "</span>" +
+      (info.dest ? '<span class="tc-dest">→ ' + info.dest + "</span>" : "");
+    $("#tcHold").textContent = info.hold ? "출발" : "정지";
+    const ex = $("#tcExpress");
+    ex.textContent = info.express ? "급행 완료" : "급행 · " + info.expressCost + " G";
+    ex.disabled = info.express || S.money < info.expressCost;
+    const wg = $("#tcWagon");
+    wg.textContent = info.wagonMax ? "적재 최대" : "적재 +1 · " + info.wagonCost + " G";
+    wg.disabled = info.wagonMax || S.money < info.wagonCost;
   }
 
   function updateHint() {
@@ -691,6 +824,23 @@ window.RC = window.RC || {};
     $("#pBtnTrain").onclick = () => { G.buyTrain(); bump("trainsMax", S.trains.length, "max"); checkAch(true); updateHUD(true); };
     $("#pBtnWagon").onclick = () => { G.buyWagon(); bump("wagons", S.wagonLv, "max"); checkAch(true); updateHUD(true); };
     $("#scClose").onclick = () => { S.selectedStation = -1; $("#stationCard").classList.add("hidden"); };
+    $("#tcClose").onclick = () => { S.selectedTrain = null; $("#trainCard").classList.add("hidden"); };
+    $("#tcHold").onclick = () => {
+      const tr = G.findTrain(S.selectedTrain);
+      if (!tr) return;
+      tr.hold = !tr.hold; tr.showInfo = 3;
+      RC.Audio.play("brake"); tcSig = ""; updateHUD(true);
+    };
+    $("#tcExpress").onclick = () => {
+      if (!S.selectedTrain) return;
+      if (G.upgradeExpress(S.selectedTrain)) bump("express", 1);
+      checkAch(true); tcSig = ""; updateHUD(true);
+    };
+    $("#tcWagon").onclick = () => {
+      if (!S.selectedTrain) return;
+      G.upgradeTrainWagon(S.selectedTrain);
+      tcSig = ""; updateHUD(true);
+    };
     $("#scUp").onclick = () => { if (S.selectedStation >= 0) { G.upgradeStation(S.selectedStation); bump("capMax", S.stations[S.selectedStation].cap, "max"); checkAch(true); updateHUD(true); } };
     $("#scSw").onclick = () => { if (S.selectedStation >= 0) { G.cycleJunction(S.stations[S.selectedStation].tile); updateHUD(true); } };
     $("#psUp").onclick = () => { if (S.selectedStation >= 0) { G.upgradeStation(S.selectedStation); bump("capMax", S.stations[S.selectedStation].cap, "max"); checkAch(true); updateHUD(true); } };
@@ -715,7 +865,17 @@ window.RC = window.RC || {};
     $("#btnMapEndless").onclick = () => openEndless();
     $("#btnMapHelp").onclick = () => openHelp();
     $("#btnMapAch").onclick = () => openAch();
-    $("#btnAchClose").onclick = () => showMap();
+    $("#btnAchClose").onclick = () => {
+      if (playing) { show("scrPause"); S.paused = true; }
+      else if (!$("#scrMap").classList.contains("hidden")) show("scrMap");
+      else { show("scrTitle"); updateTitleMeta(); }
+    };
+    $("#btnCodexTitle").onclick = () => { RC.Audio.unlock(); RC.Audio.play("click"); openCodex("cargo"); };
+    $("#btnAchTitle").onclick = () => { RC.Audio.unlock(); RC.Audio.play("click"); openAch(); };
+    $("#btnPauseCodex").onclick = () => openCodex(codexTab);
+    $("#btnCodexClose").onclick = closeCodex;
+    $$("#codexTabs button").forEach((b) => { b.onclick = () => { RC.Audio.play("click"); buildCodex(b.dataset.tab); }; });
+    $$("#diffToggle button").forEach((b) => { b.onclick = () => { RC.Audio.play("click"); setDiff(b.dataset.d); }; });
     $("#btnDailyClose").onclick = () => showMap();
     $("#btnDailyStart").onclick = () => { RC.Audio.unlock(); startDaily(); };
     $("#btnEndlessClose").onclick = () => showMap();

@@ -1,0 +1,198 @@
+{
+ "normal": [
+  {
+   "status": "won",
+   "stars": 3,
+   "delivered": 14,
+   "goal": 14,
+   "lost": 0,
+   "lostLimit": 14,
+   "time": 56,
+   "money": 137,
+   "trains": 3,
+   "rush": 0
+  },
+  {
+   "status": "won",
+   "stars": 2,
+   "delivered": 56,
+   "goal": 55,
+   "lost": 2,
+   "lostLimit": 18,
+   "time": 79,
+   "money": 904,
+   "trains": 4,
+   "rush": 0
+  },
+  {
+   "status": "won",
+   "stars": 2,
+   "delivered": 50,
+   "goal": 50,
+   "lost": 1,
+   "lostLimit": 18,
+   "time": 71,
+   "money": 550,
+   "trains": 4,
+   "rush": 0
+  },
+  {
+   "status": "won",
+   "stars": 2,
+   "delivered": 60,
+   "goal": 60,
+   "lost": 2,
+   "lostLimit": 20,
+   "time": 71,
+   "money": 630,
+   "trains": 4,
+   "rush": 1
+  },
+  {
+   "status": "won",
+   "stars": 2,
+   "delivered": 71,
+   "goal": 70,
+   "lost": 3,
+   "lostLimit": 18,
+   "time": 94,
+   "money": 1065,
+   "trains": 4,
+   "rush": 2
+  },
+  {
+   "status": "won",
+   "stars": 2,
+   "delivered": 81,
+   "goal": 80,
+   "lost": 4,
+   "lostLimit": 22,
+   "time": 79,
+   "money": 833,
+   "trains": 4,
+   "rush": 1
+  },
+  {
+   "status": "won",
+   "stars": 2,
+   "delivered": 90,
+   "goal": 90,
+   "lost": 10,
+   "lostLimit": 22,
+   "time": 101,
+   "money": 480,
+   "trains": 4,
+   "rush": 0
+  },
+  {
+   "status": "won",
+   "stars": 2,
+   "delivered": 105,
+   "goal": 105,
+   "lost": 14,
+   "lostLimit": 26,
+   "time": 83,
+   "money": 830,
+   "trains": 4,
+   "rush": 1
+  }
+ ],
+ "master": [
+  {
+   "status": "won",
+   "stars": 3,
+   "delivered": 16,
+   "goal": 16,
+   "lost": 0,
+   "lostLimit": 13,
+   "time": 57,
+   "money": 342,
+   "trains": 2,
+   "rush": 0
+  },
+  {
+   "status": "won",
+   "stars": 2,
+   "delivered": 63,
+   "goal": 63,
+   "lost": 2,
+   "lostLimit": 16,
+   "time": 83,
+   "money": 654,
+   "trains": 4,
+   "rush": 0
+  },
+  {
+   "status": "won",
+   "stars": 2,
+   "delivered": 57,
+   "goal": 57,
+   "lost": 3,
+   "lostLimit": 16,
+   "time": 87,
+   "money": 536,
+   "trains": 4,
+   "rush": 0
+  },
+  {
+   "status": "won",
+   "stars": 3,
+   "delivered": 70,
+   "goal": 69,
+   "lost": 0,
+   "lostLimit": 18,
+   "time": 60,
+   "money": 916,
+   "trains": 5,
+   "rush": 2
+  },
+  {
+   "status": "won",
+   "stars": 2,
+   "delivered": 81,
+   "goal": 81,
+   "lost": 6,
+   "lostLimit": 16,
+   "time": 107,
+   "money": 783,
+   "trains": 4,
+   "rush": 1
+  },
+  {
+   "status": "won",
+   "stars": 2,
+   "delivered": 92,
+   "goal": 92,
+   "lost": 3,
+   "lostLimit": 20,
+   "time": 83,
+   "money": 721,
+   "trains": 4,
+   "rush": 3
+  },
+  {
+   "status": "won",
+   "stars": 2,
+   "delivered": 104,
+   "goal": 103,
+   "lost": 18,
+   "lostLimit": 20,
+   "time": 113,
+   "money": 752,
+   "trains": 4,
+   "rush": 2
+  },
+  {
+   "status": "won",
+   "stars": 2,
+   "delivered": 121,
+   "goal": 121,
+   "lost": 22,
+   "lostLimit": 23,
+   "time": 88,
+   "money": 1169,
+   "trains": 4,
+   "rush": 0
+  }
+ ]
+}

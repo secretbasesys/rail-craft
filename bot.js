@@ -117,14 +117,29 @@ window.RC.bot = function (opts) {
   }
 
   function agents() {
+    const endless = S.mode === "endless";
+    const tmax = endless ? 10 : 6;
     // 기차·화차 구매
     let guard = 0;
     while (guard++ < 6) {
       const trains = S.trains.length;
       if (trains < 2 && S.money > S.trainCost + 40) { G.buyTrain(); continue; }
       if (S.wagonLv < 2 && S.money > S.wagonCost + 80 && S.delivered > 5) { G.buyWagon(); continue; }
-      if (trains < 6 && S.money > S.trainCost + 60) { G.buyTrain(); continue; }
+      if (trains < tmax && S.money > S.trainCost + 60) { G.buyTrain(); continue; }
       if (S.wagonLv < 3 && S.money > S.wagonCost + 180) { G.buyWagon(); continue; }
+      break;
+    }
+    // 개조 — 여유가 있으면 급행·적재·대기 한도 (v1.6~v1.8 시스템을 실제로 씁니다)
+    let g2 = 0;
+    while (g2++ < (endless ? 8 : 3)) {
+      const ex = RC.expressCost(S.def);
+      const idle = S.trains.length >= 5 ? S.trains.find((t) => !t.express) : null;
+      if (idle && S.money > ex + 400) { G.upgradeExpress(idle.id); continue; }
+      const wtr = S.trains.length >= 4 ? S.trains.find((t) => (t.extraCap || 0) < 2) : null;
+      const wc = RC.trainWagonCost(S.def, wtr ? wtr.extraCap : 0);
+      if (wtr && S.money > wc + 400) { G.upgradeTrainWagon(wtr.id); continue; }
+      const full = S.stations.filter((s) => s.out.length >= (endless ? 3 : s.cap - 1)).sort((a, b) => b.out.length - a.out.length)[0];
+      if (full && S.money > G.capCost(full) + (endless ? 120 : 320)) { G.upgradeStation(full.id); continue; }
       break;
     }
   }

@@ -276,7 +276,7 @@ window.RC = window.RC || {};
     // 선로
     ctx.drawImage(rail, ox, oy, mw, mh);
     // 역 건물
-    state.stations.forEach((s) => drawStation(s));
+    state.stations.forEach((s) => drawStation(s, dt));
     drawJunctions();
     // 첫 안내 — 금빛 점선
     if (state.tutorial && state.stations.length > 1) drawGuide();
@@ -286,6 +286,7 @@ window.RC = window.RC || {};
     state.trains.forEach((tr) => drawTrain(tr, dt));
     // 역 이름표 (열차·선로 위)
     state.stations.forEach((s) => drawStationLabel(s));
+    drawRush();
     // 파티클 — 보드 안쪽만 그립니다 (연기가 HUD를 덮지 않게)
     updateParticles(dt);
     ctx.save();
@@ -401,7 +402,7 @@ window.RC = window.RC || {};
     });
   }
 
-  function drawStation(s) {
+  function drawStation(s, dt) {
     const z = view.z, sc = SC();
     const cx = sx(s.x + 0.5), cy = sy(s.y + 0.5);
     const im = img("st_" + s.type);
@@ -419,19 +420,32 @@ window.RC = window.RC || {};
     ctx.beginPath(); ctx.ellipse(cx, cy + 15 * sc, 25 * sc, 7 * sc, 0, 0, 7); ctx.fill();
     ctx.globalAlpha = 1;
     ctx.drawImage(im, Math.round(bx), Math.round(by), Math.round(w), Math.round(h));
-    // 수요 아이콘 리본 (건물 위)
+    // 가공역 — 화로·굴뚝 연기·가공 게이지
     const needs = RC.STATION[s.type].needs;
-    if (needs.length) {
+    if (needs.length && state.tiles[s.tile].dirs) drawProcessing(s, bx, by, w, h, dt);
+    // 수요 아이콘 리본 (건물 위) + 가공 진행 게이지
+    const needs2 = RC.STATION[s.type].needs;
+    if (needs2.length) {
       const n = needs.length, iw = 11 * sc, gap = 2 * sc;
       const rw = n * (iw + gap) + 5 * sc;
       const rx = Math.max(v.ox + 2, Math.min(v.ox + v.mw - rw - 2, cx - rw / 2));
-      const ry = Math.max(v.oy + 2, by - 15 * sc);
-      ctx.fillStyle = "rgba(70,48,30,.88)";
-      roundRect(rx, ry, rw, 13 * sc, 3 * sc); ctx.fill();
+      const ry = Math.max(v.oy + 2, by - 16 * sc);
+      const rh = 15 * sc;
+      ctx.fillStyle = "rgba(70,48,30,.9)";
+      roundRect(rx, ry, rw, rh, 3 * sc); ctx.fill();
       needs.forEach((k, i) => {
         const ic = img("cargo_" + k);
         if (ic) ctx.drawImage(ic, rx + 2.5 * sc + i * (iw + gap), ry + 1.2 * sc, iw, iw);
       });
+      if (state.tiles[s.tile].dirs) {
+        const cyc = s.cycle || (state.def.rate * state.rateMul) || 3;
+        const p = Math.min(1, Math.max(0, 1 - s.t / cyc));
+        const hot = (s.hot || 0) > 0;
+        ctx.fillStyle = "rgba(0,0,0,.35)";
+        ctx.fillRect(rx + 1.5 * sc, ry + rh - 3.4 * sc, rw - 3 * sc, 2.2 * sc);
+        ctx.fillStyle = s.type === "iron" ? (hot ? "#ffd27a" : "#f0a24a") : (hot ? "#b6f4ee" : "#4fb9ae");
+        ctx.fillRect(rx + 1.5 * sc, ry + rh - 3.4 * sc, (rw - 3 * sc) * p, 2.2 * sc);
+      }
     }
     // 대기 화물
     const out = s.out;
@@ -470,6 +484,93 @@ window.RC = window.RC || {};
       s.glow = Math.max(0, s.glow - 0.02);
     }
     if (s.bounce > 0) s.bounce = Math.max(0, s.bounce - 0.016);
+  }
+
+  // 가공역 연출 — 화로 불빛 · 굴뚝 연기 · 가공 게이지
+  function drawProcessing(s, bx, by, w, h, dt) {
+    const sc = SC();
+    const hot = (s.hot || 0) > 0;
+    // 화로 창 — 제철소는 항상 은은하게, 원료를 받으면 활활
+    if (s.type === "iron") {
+      const fx = bx + w * 0.5, fy = by + h * 0.8;
+      const fl = 0.55 + 0.25 * Math.sin(time * 9) + (hot ? 0.3 : 0);
+      const g = ctx.createRadialGradient(fx, fy, 1, fx, fy, (hot ? 15 : 9) * sc);
+      g.addColorStop(0, "rgba(255,214,120," + Math.min(1, fl) + ")");
+      g.addColorStop(0.5, "rgba(255,138,52," + (0.5 * Math.min(1, fl)) + ")");
+      g.addColorStop(1, "rgba(255,120,40,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(fx, fy, (hot ? 16 : 10) * sc, 0, 7); ctx.fill();
+      // 굴뚝 연기 — 두 굴뚝
+      s.smokeAcc = (s.smokeAcc || 0) + dt;
+      if (s.smokeAcc > (hot ? 0.22 : 0.62)) {
+        s.smokeAcc = 0;
+        chimney(bx + w * 0.37, by + h * 0.06, sc, hot);
+        chimney(bx + w * 0.57, by + h * 0.08, sc, hot);
+      }
+      if (hot && Math.random() < 0.2) {
+        const ex = (bx + w * 0.5 - view.ox) / view.z, ey = (by + h * 0.28 - view.oy) / view.z;
+        add({ type: "puff", x: ex, y: ey, vx: (Math.random() - 0.5) * 10, vy: -26 - Math.random() * 14, life: 0.7, max: 0.7, size: 1.4, col: "#ffb060", ember: true });
+      }
+    }
+    // 항구 — 강철을 받으면 수증기가 피어오릅니다
+    if (s.type === "port") {
+      s.steamAcc = (s.steamAcc || 0) + dt;
+      if (s.steamAcc > (hot ? 0.34 : 0.9)) {
+        s.steamAcc = 0;
+        add({
+          type: "puff", x: (bx + w * 0.24 - view.ox) / view.z, y: (by + h * 0.42 - view.oy) / view.z,
+          vx: (Math.random() - 0.5) * 6, vy: -18 - Math.random() * 10,
+          life: 1.3, max: 1.3, size: (hot ? 2.6 : 1.9) + Math.random(), col: "#f2fbff"
+        });
+      }
+    }
+    // 가공 게이지는 수요 리본 아래줄에 그립니다 (이름표와 겹치지 않게)
+  }
+
+  function chimney(bx, by, sc, hot) {
+    const wx = (bx - view.ox) / view.z, wy = (by - view.oy) / view.z;    add({
+      type: "puff", x: wx, y: wy, vx: (Math.random() - 0.5) * 5 + 3, vy: -20 - Math.random() * 12,
+      life: hot ? 1.5 : 1.1, max: hot ? 1.5 : 1.1,
+      size: (hot ? 3.2 : 2.2) + Math.random() * 1.6,
+      col: hot ? "#6b6157" : "#b8b4ac", ember: hot
+    });
+  }
+
+  // 특송 배지 — 역 이름표 아래에 화물 아이콘 + 남은 시간
+  function drawRush() {
+    const r = state.rush;
+    if (!r) return;
+    const st = state.stations[r.st];
+    if (!st) return;
+    const sc = SC();
+    const cx = sx(st.x + 0.5), cy = sy(st.y + 0.5);
+    const v = view;
+    const pw = 58 * sc, ph = 16 * sc;
+    const bobY = Math.sin(time * 5) * 1.5 * sc;
+    const px = Math.max(v.ox + 3, Math.min(v.ox + v.mw - pw - 3, cx - pw / 2));
+    const py = cy + 30 * sc + bobY;
+    ctx.fillStyle = "rgba(58,42,30,.92)";
+    roundRect(px, py, pw, ph, 4 * sc); ctx.fill();
+    ctx.strokeStyle = "#ffd25e"; ctx.lineWidth = 1.5 * sc;
+    roundRect(px, py, pw, ph, 4 * sc); ctx.stroke();
+    const ic = img("cargo_" + r.kind);
+    if (ic) ctx.drawImage(ic, Math.round(px + 3 * sc), Math.round(py + 2.5 * sc), 11 * sc, 11 * sc);
+    ctx.fillStyle = "#fff3cf";
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.font = `bold ${Math.round(9 * sc)}px Galmuri11, sans-serif`;
+    ctx.fillText(r.got + "/" + r.need, px + 17 * sc, py + ph / 2 + 0.5);
+    ctx.fillStyle = "#ffd25e"; ctx.textAlign = "right";
+    ctx.fillText(Math.ceil(r.left) + "s", px + pw - 3 * sc, py + ph / 2 + 0.5);
+    // 남은 시간 바
+    const p = Math.max(0, Math.min(1, r.left / r.dur));
+    ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.fillRect(px + 2 * sc, py + ph - 2.4 * sc, pw - 4 * sc, 1.6 * sc);
+    ctx.fillStyle = p < 0.3 ? "#ff8a5e" : "#7fd06a";
+    ctx.fillRect(px + 2 * sc, py + ph - 2.4 * sc, (pw - 4 * sc) * p, 1.6 * sc);
+    // 위를 가리키는 삼각형
+    ctx.fillStyle = "#ffd25e";
+    ctx.beginPath();
+    ctx.moveTo(cx - 4 * sc, py + 0.5 * sc); ctx.lineTo(cx + 4 * sc, py + 0.5 * sc); ctx.lineTo(cx, py - 4 * sc);
+    ctx.closePath(); ctx.fill();
   }
 
   function roundRect(x, y, w, h, r) {
@@ -548,6 +649,36 @@ window.RC = window.RC || {};
       }
     }
     if (im) ctx.drawImage(im, Math.round(cx - w / 2), Math.round(cy - h / 2), Math.round(w), Math.round(h));
+    // 열차 번호·색 배지 — 2대부터
+    if (state.trains.length >= 2) {
+      const col = RC.TRAIN_COLORS[((tr.num || 1) - 1) % RC.TRAIN_COLORS.length];
+      const nx = cx + 17 * sc, ny = cy - 8 * sc;
+      ctx.fillStyle = "rgba(48,32,18,.92)";
+      ctx.beginPath(); ctx.arc(nx, ny, 6.4 * sc, 0, 7); ctx.fill();
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(nx, ny, 4.8 * sc, 0, 7); ctx.fill();
+      ctx.fillStyle = "#fff8e6"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = `bold ${Math.round(7.5 * sc)}px Galmuri11, sans-serif`;
+      ctx.fillText(String(tr.num), nx, ny + 0.5 * sc);
+    }
+    // 급행 — 황금 트림 글로우 · 속도 잔상
+    if (tr.express) {
+      ctx.globalAlpha = 0.22 + 0.12 * (0.5 + 0.5 * Math.sin(time * 7));
+      ctx.strokeStyle = "#ffd25e"; ctx.lineWidth = 1.8 * sc;
+      ctx.beginPath(); ctx.ellipse(cx, cy, w * 0.56, h * 0.62, 0, 0, 7); ctx.stroke();
+      ctx.globalAlpha = 1;
+      if (tr.state === "move" || tr.state === "haul") {
+        tr.streakT = (tr.streakT || 0) - dt;
+        if (tr.streakT <= 0) {
+          tr.streakT = 0.07;
+          const [vx, vy] = RC.dirVec({ e: 4, w: 64, n: 1, s: 16 }[dir]);
+          add({
+            type: "streak", x: tr.x - vx * 0.5 + (Math.random() - 0.5) * 0.2, y: tr.y - vy * 0.5 + (Math.random() - 0.5) * 0.24,
+            vx: -vx * 2.2, vy: -vy * 2.2, life: 0.26, max: 0.26, len: 7, vertical: Math.abs(vy) > Math.abs(vx)
+          });
+        }
+      }
+    }
     // 정지/대기 표시
     if (tr.state === "hold") {
       ctx.fillStyle = "rgba(58,42,30,.9)";
@@ -625,8 +756,8 @@ window.RC = window.RC || {};
       add({ type: "spark", x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 20, life: 0.5, max: 0.5, col: col || "#ffe08a", size: 1 + Math.random() * 2 });
     }
   }
-  function smoke(x, y, dir, small) {
-    add({ type: "smoke", x, y, vx: (Math.random() - 0.5) * 7 - (dir === "e" ? 9 : dir === "w" ? -9 : 0), vy: -14 - Math.random() * 9, life: 0.95, max: 0.95, size: (small ? 1.7 : 2.2) + Math.random() * 2.2 });
+  function smoke(x, y, dir, small, express) {
+    add({ type: "smoke", x, y, vx: (Math.random() - 0.5) * 7 - (dir === "e" ? 9 : dir === "w" ? -9 : 0), vy: -14 - Math.random() * 9, life: express ? 1.15 : 0.95, max: express ? 1.15 : 0.95, size: (small ? 1.7 : express ? 2.7 : 2.2) + Math.random() * 2.2, dark: !!express });
   }
   function coinBurst(x, y, n) {
     for (let i = 0; i < n; i++) {
@@ -661,11 +792,23 @@ window.RC = window.RC || {};
       const a = Math.max(0, p.life / p.max);
       const x = sx(p.x), y = sy(p.y);
       if (p.type === "smoke") {
-        ctx.globalAlpha = a * 0.4;
-        ctx.fillStyle = "#f7fbfd";
+        ctx.globalAlpha = a * (p.dark ? 0.5 : 0.4);
+        ctx.fillStyle = p.dark ? "#8c8b8a" : "#f7fbfd";
         ctx.beginPath(); ctx.arc(x, y, p.size * sc * (1.5 - a * 0.5), 0, 7); ctx.fill();
-        ctx.globalAlpha = a * 0.22; ctx.fillStyle = "#cfdde6";
+        ctx.globalAlpha = a * (p.dark ? 0.3 : 0.22); ctx.fillStyle = p.dark ? "#5f5c58" : "#cfdde6";
         ctx.beginPath(); ctx.arc(x + 1 * sc, y + 1 * sc, p.size * sc * 1.1, 0, 7); ctx.fill();
+      } else if (p.type === "puff") {
+        ctx.globalAlpha = a * (p.ember ? 0.85 : 0.55);
+        ctx.fillStyle = p.col || "#d8d2c6";
+        ctx.beginPath(); ctx.arc(x, y, p.size * sc * (1.4 - a * 0.6), 0, 7); ctx.fill();
+        if (p.ember) {
+          ctx.globalAlpha = a; ctx.fillStyle = "#fff0b0";
+          ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, 1.4 * sc), Math.max(1, 1.4 * sc));
+        }
+      } else if (p.type === "streak") {
+        ctx.globalAlpha = a * 0.55; ctx.fillStyle = "#fff6cf";
+        if (p.vertical) ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, sc), Math.max(1, p.len * sc));
+        else ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, p.len * sc), Math.max(1, sc));
       } else if (p.type === "spark") {
         ctx.globalAlpha = a; ctx.fillStyle = p.col;
         ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, p.size * sc * 0.7), Math.max(1, p.size * sc * 0.7));

@@ -16,7 +16,8 @@ window.RC = window.RC || {};
     rateMul: 1, payMul: 1, speedMul: 1, cap: 6,
     spawnT: 0, spawnIdx: 0, events: [], toastQ: [],
     intro: 0, elapsed: 0, shake: 0, tutorial: false,
-    startMoney: 0, dayKey: "", mods: []
+    startMoney: 0, dayKey: "", mods: [],
+    master: false, rush: null, rushT: 0, rushDone: 0, trainSeq: 0, lastRush: null
   };
 
   let seedRnd = Math.random;
@@ -97,7 +98,10 @@ window.RC = window.RC || {};
     S.stats = { rails: 0, trains: 0, wagons: 0, earned: 0, spent: 0, deliveries: 0 };
     S.spawnT = 0; S.spawnIdx = 0; S.elapsed = 0; S.drag = null; S.selectedStation = -1; S.selectedTrain = -1;
     S.dayKey = def.dayKey || ""; S.mods = def.mods || [];
-    S.lostLimit = def.lostLimit || (S.mode === "endless" ? 8 : 10 + 2 * S.stations.length);
+    S.master = !!def.master;
+    S.lostLimit = def.lostLimit || (S.mode === "endless" ? 12 : (S.master ? Math.round(9 + 1.8 * S.stations.length) : 10 + 2 * S.stations.length));
+    S.rush = null; S.rushDone = 0; S.lastRush = null; S.trainSeq = 0;
+    S.rushT = S.master ? 26 : 34;
     S.intro = 3.2; S.tutorial = opts.tutorial || false;
 
     if (def.start) {
@@ -114,12 +118,16 @@ window.RC = window.RC || {};
 
   function makeTrain(tileIdx) {
     const t = S.tiles[tileIdx];
+    S.trainSeq = (S.trainSeq || 0) + 1;
     return {
-      id: "t" + Math.floor(Math.random() * 1e6), x: t.x + 0.5, y: t.y + 0.5, tx: t.x, ty: t.y,
+      id: "t" + Math.floor(Math.random() * 1e6), num: S.trainSeq, x: t.x + 0.5, y: t.y + 0.5, tx: t.x, ty: t.y,
       state: "idle", wait: 0.5, path: [], node: 0, prog: 0, dir: [1, 0], facing: "e",
-      cargo: [], target: -1, hold: false, alert: 0, smokeT: 0, chuffT: 0, loadT: 0, distance: 0
+      cargo: [], target: -1, hold: false, alert: 0, smokeT: 0, chuffT: 0, loadT: 0, distance: 0,
+      express: false, extraCap: 0
     };
   }
+
+  function trainCap(tr) { return S.capacity + (tr.extraCap || 0); }
 
   function addStation(x, y, type) {
     const i = idx(x, y);
@@ -153,20 +161,37 @@ window.RC = window.RC || {};
     if (S.comboT > 0) { S.comboT -= dt; if (S.comboT <= 0) { S.combo = 0; S.comboMul = 1; } }
     if (S.intro > 0) S.intro -= dt;
 
-    // 화물 생산
+    // 화물 생산 — 원료를 받은 가공역은 다음 가공이 25% 빠릅니다
     S.stations.forEach((s) => {
-      s.t -= dt;
+      const hot = (s.hot || 0) > 0 && RC.STATION[s.type].needs.length;
+      s.t -= dt * (hot ? 1.25 : 1);
+      if (s.hot > 0) s.hot = Math.max(0, s.hot - dt);
+      // 가득 찬 역은 잠시 버팁니다 — 6초마다 하나씩 잃습니다 (한꺼번에 쏟아지지 않게)
+      if (s.out.length >= s.cap) {
+        s.fullT = (s.fullT || 0) + dt;
+        if (s.fullT >= 6) { s.fullT = 0; loseOne(s); }
+        if (s.t <= 0) s.t = (S.def.rate * S.rateMul) || 2;
+      } else s.fullT = 0;
       if (s.t <= 0) {
         const warm = S.elapsed < 32 ? 1.8 - 0.8 * Math.min(1, S.elapsed / 32) : 1;
-        s.t = (S.def.rate * S.rateMul * warm) * (S.mode === "endless" ? Math.max(0.62, 1 - S.elapsed / 420) : 1);
+        s.t = (S.def.rate * S.rateMul * warm) * (S.mode === "endless" ? Math.max(0.85, 1 - S.elapsed / 900) : 1);
+        s.cycle = s.t;
         produce(s);
       }
     });
+    maybeRush(dt);
 
     // 무한 모드 — 역 등장
     if (S.mode === "endless") {
       S.spawnT += dt;
-      if (S.spawnT > 24 && S.spawnIdx < (S.def.spawn || []).length) {
+      S.capT = (S.capT || 0) + dt;
+      if (S.capT >= 60) {
+        S.capT = 0;
+        let n = 0;
+        S.stations.forEach((st) => { if (st.cap < 16) { st.cap++; n++; } });
+        if (n) toast("물류 확장 — 역 대기 한도 +1", "info");
+      }
+      if (S.spawnT > 28 && S.spawnIdx < (S.def.spawn || []).length) {
         S.spawnT = 0;
         const sp = S.def.spawn[S.spawnIdx++];
         const st = addStation(sp[0], sp[1], sp[2]);
@@ -198,20 +223,7 @@ window.RC = window.RC || {};
     const makes = RC.STATION[s.type].makes;
     const consumers = S.stations.filter((o) => o !== s && RC.STATION[o.type].needs.indexOf(makes) >= 0 && BFS_OR_NULL(s.tile, o.tile) != null);
     if (!consumers.length) return;
-    if (s.out.length >= s.cap) {
-      // 적체 — 가장 오래된 화물을 잃습니다
-      const gone = s.out.shift();
-      if (gone && gone.dest != null && S.stations[gone.dest]) {
-        S.stations[gone.dest].inbound[gone.kind] = Math.max(0, (S.stations[gone.dest].inbound[gone.kind] || 1) - 1);
-      }
-      S.lost++; s.lost++;
-      s.bounce = 0.35; sfx("overflow");
-      const d = distMap(s.tile);
-      RC.R.popup(s.x + 0.5, s.y, "적체!", "#ff6a52", 13);
-      RC.R.dust(s.x + 0.5, s.y + 0.4);
-      if (S.lost === 1) toast("적체! 화물이 넘치면 사라집니다 — 기차나 선로를 늘리세요", "bad");
-      return;
-    }
+    if (s.out.length >= s.cap) return;
     // 소비처 고르기 — 가까운 곳, 이미 몰린 곳은 피함
     let best = null, bestScore = 1e9;
     consumers.forEach((c) => {
@@ -228,6 +240,19 @@ window.RC = window.RC || {};
     best.inbound[makes] = (best.inbound[makes] || 0) + 1;
   }
   function BFS_OR_NULL(a, b) { const p = bfs(a, b); return p ? p.length - 1 : null; }
+
+  function loseOne(s) {
+    if (!s.out.length) return;
+    const gone = s.out.shift();
+    if (gone && gone.dest != null && S.stations[gone.dest]) {
+      S.stations[gone.dest].inbound[gone.kind] = Math.max(0, (S.stations[gone.dest].inbound[gone.kind] || 1) - 1);
+    }
+    S.lost++; s.lost++;
+    s.bounce = 0.35; sfx("overflow");
+    RC.R.popup(s.x + 0.5, s.y, "적체!", "#ff6a52", 13);
+    RC.R.dust(s.x + 0.5, s.y + 0.4);
+    if (S.lost === 1) toast("적체! 화물이 넘치면 사라집니다 — 기차나 선로를 늘리세요", "bad");
+  }
 
   function deliverableHere(s) {
     // 이 역에서 실을 수 있는 화물 — 목적지 역까지 선로가 이어진 것
@@ -263,7 +288,7 @@ window.RC = window.RC || {};
         const n = groups[k].length;
         if (n > bestN) { bestN = n; dest = +k; }
       });
-      const take = groups[dest].slice(0, Math.max(1, S.capacity - tr.cargo.length));
+      const take = groups[dest].slice(0, Math.max(1, trainCap(tr) - tr.cargo.length));
       take.forEach((c) => {
         const i = s.out.indexOf(c);
         if (i >= 0) s.out.splice(i, 1);
@@ -276,6 +301,7 @@ window.RC = window.RC || {};
       tr.path = path; tr.node = 0; tr.prog = 0;
       tr.state = "load"; tr.loadT = 0.45;
       s.bounce = 0.3;
+      RC.R.coinBurst(s.x + 0.5, s.y + 0.05, 2);
       sfx("chuff");
       return true;
     }
@@ -343,7 +369,7 @@ window.RC = window.RC || {};
     if (tr.state !== "move" && tr.state !== "haul") return;
     if (!tr.path || tr.path.length < 2) { tr.state = "idle"; tr.wait = 0.4; return; }
 
-    const speed = RC.TRAIN_SPEED * (tr.express ? 1.25 : 1) * S.speedMul;
+    const speed = RC.TRAIN_SPEED * (tr.express ? RC.EXPRESS_MUL : 1) * S.speedMul;
     const step = speed * dt;
     tr.prog += step;
     while (tr.prog >= 1) {
@@ -380,10 +406,11 @@ window.RC = window.RC || {};
     // 연기·칙칙폭폭
     tr.smokeT -= dt;
     if (tr.smokeT <= 0) {
-      tr.smokeT = 0.19;
+      tr.smokeT = tr.express ? 0.11 : 0.19;
       const [vx, vy] = RC.dirVec({ e: 4, w: 64, n: 1, s: 16 }[tr.facing]);
-      RC.R.smoke(tr.x - vx * 0.35, tr.y - vy * 0.35 - 0.15, tr.facing);
-      if (Math.random() < 0.5) sfx("chuff");
+      RC.R.smoke(tr.x - vx * 0.35, tr.y - vy * 0.35 - 0.15, tr.facing, false, tr.express);
+      if (tr.express) RC.R.smoke(tr.x - vx * 0.5, tr.y - vy * 0.5 - 0.05, tr.facing, true, true);
+      if (Math.random() < (tr.express ? 0.7 : 0.5)) sfx("chuff");
     }
     // 교행 경고
     S.trains.forEach((o) => {
@@ -434,6 +461,17 @@ window.RC = window.RC || {};
         pay += Math.round((RC.PAY_BASE + dist * RC.PAY_PER_TILE) * S.payMul * S.comboMul);
         n++;
         S.delivered++; st.bounce = 0.35;
+        // 가공역 — 원료가 도착하면 화로가 달아오릅니다
+        if (RC.STATION[st.type].needs.indexOf(c.kind) >= 0 && RC.STATION[st.type].needs.length) {
+          st.hot = 3.2;
+          RC.R.spark(st.x + 0.5, st.y - 0.1, 4, "#ffb060");
+        }
+        // 특송 — 지금 이 역·이 화물이 걸려 있으면
+        if (S.rush && S.rush.st === st.id && S.rush.kind === c.kind) {
+          S.rush.got++;
+          RC.R.popup(st.x + 0.5, st.y - 0.62, "특송 " + S.rush.got + "/" + S.rush.need, "#ffd25e", 12);
+          if (S.rush.got >= S.rush.need) rushDone(st);
+        }
         RC.R.popup(st.x + 0.5, st.y - 0.3, "+" + Math.round((RC.PAY_BASE + dist * RC.PAY_PER_TILE) * S.payMul * S.comboMul) + " G", "#ffe08a", 12);
         RC.R.coinBurst(st.x + 0.5, st.y + 0.1, 5);
       } else keep.push(c);
@@ -665,14 +703,18 @@ window.RC = window.RC || {};
     const st = stationAt(i);
     const tr = trainAt(t.x, t.y);
     if (tr) {
-      tr.hold = !tr.hold; S.selectedTrain = tr.id; tr.showInfo = 3.2;
-      sfx("brake");
+      const wasSel = S.selectedTrain === tr.id;
+      S.selectedTrain = tr.id; S.selectedStation = -1; tr.showInfo = 3.2;
       const dest = tr.cargo.length ? S.stations[tr.cargo[0].dest] : (tr.waitDest != null ? S.stations[tr.waitDest] : null);
       if (dest) dest.glow = 1;
-      toast(tr.hold ? "열차 정지" + (dest ? " — " + dest.name + "행" : "") : "열차 출발", "info");
+      if (wasSel) {
+        tr.hold = !tr.hold;
+        sfx("brake");
+        toast(tr.hold ? "열차 정지" + (dest ? " — " + dest.name + "행" : "") : "열차 출발", "info");
+      } else sfx("click");
       return;
     }
-    if (st) { S.selectedStation = S.selectedStation === st.id ? -1 : st.id; S.selectedTrain = -1; sfx("click"); return; }
+    if (st) { S.selectedStation = S.selectedStation === st.id ? -1 : st.id; S.selectedTrain = null; sfx("click"); return; }
     const j = junctionDirs(t);
     if (j.length >= 3) {
       // 분기 방향 순환
@@ -726,7 +768,6 @@ window.RC = window.RC || {};
     if (!best) return false;
     S.money -= S.trainCost; S.stats.spent += S.trainCost; S.stats.trains++;
     const tr = makeTrain(best.tile);
-    tr.express = S.stats.trains >= 3;
     S.trains.push(tr);
     sfx("buy"); sfx("whistle");
     toast("기관차 추가 — " + best.name + "에 배치", "good");
@@ -747,6 +788,112 @@ window.RC = window.RC || {};
     return true;
   }
 
+  // ── 열차 개조 ─────────────────────────────────────────
+  function findTrain(id) { return S.trains.find((t) => t.id === id) || null; }
+
+  function upgradeExpress(id) {
+    const tr = findTrain(id);
+    if (!tr || S.status !== "play") return false;
+    if (tr.express) { toast("이미 급행 기관차입니다", "info"); return false; }
+    const cost = RC.expressCost(S.def);
+    if (S.money < cost) { sfx("error"); toast("골드가 부족합니다 — 급행 개조 " + cost + " G", "bad"); return false; }
+    S.money -= cost; S.stats.spent += cost; S.stats.express = (S.stats.express || 0) + 1;
+    tr.express = true; tr.smokeT = 0.05;
+    sfx("buy"); sfx("whistle");
+    RC.R.spark(tr.x, tr.y, 12, "#ffd25e");
+    RC.R.popup(tr.x, tr.y - 0.7, "급행 개조", "#ffe08a", 13);
+    toast(tr.num + "번 열차 — 급행 기관차 (속도 +45%)", "good");
+    return true;
+  }
+
+  function upgradeTrainWagon(id) {
+    const tr = findTrain(id);
+    if (!tr || S.status !== "play") return false;
+    if (tr.extraCap >= 2) { toast("열차마다 적재 칸은 2칸까지입니다", "info"); return false; }
+    const cost = RC.trainWagonCost(S.def, tr.extraCap);
+    if (S.money < cost) { sfx("error"); toast("골드가 부족합니다 — 적재 칸 " + cost + " G", "bad"); return false; }
+    S.money -= cost; S.stats.spent += cost;
+    tr.extraCap++;
+    sfx("buy");
+    RC.R.popup(tr.x, tr.y - 0.7, "적재 +1", "#bff0a8", 12);
+    toast(tr.num + "번 열차 — 화물 " + trainCap(tr) + "칸", "good");
+    return true;
+  }
+
+  function trainInfo(id) {
+    const tr = findTrain(id);
+    if (!tr) return null;
+    const dest = tr.cargo.length ? S.stations[tr.cargo[0].dest] : (tr.waitDest != null ? S.stations[tr.waitDest] : null);
+    const here = stationAt(idx(tr.tx, tr.ty));
+    return {
+      id: tr.id, num: tr.num, express: tr.express, extraCap: tr.extraCap,
+      cap: trainCap(tr), cargo: tr.cargo.map((c) => c.kind), hold: !!tr.hold,
+      state: tr.state, here: here ? here.name : "선로",
+      dest: dest ? dest.name : "",
+      expressCost: RC.expressCost(S.def), wagonCost: RC.trainWagonCost(S.def, tr.extraCap),
+      wagonMax: tr.extraCap >= 2
+    };
+  }
+
+  // ── 특송 요청 — 제한 시간 안에 그 역으로 화물을 넣으면 보너스
+  function rushDone(st) {
+    const r = S.rush;
+    if (!r) return;
+    const bonus = r.bonus;
+    S.money += bonus; S.stats.earned += bonus; S.rushDone++;
+    S.combo = S.comboT > 0 ? S.combo + 1 : Math.max(1, S.combo);
+    S.comboT = 4.5;
+    S.comboMul = Math.min(2, 1 + Math.max(0, S.combo - 1) * 0.12);
+    S.lastRush = { name: st.name, bonus: bonus, t: S.elapsed };
+    RC.R.popup(st.x + 0.5, st.y - 0.85, "특송 완수 +" + bonus + " G", "#ffd25e", 14);
+    RC.R.coinBurst(st.x + 0.5, st.y - 0.2, 10);
+    RC.R.spark(st.x + 0.5, st.y - 0.2, 10, "#ffd25e");
+    st.glow = 1; st.bounce = 0.35;
+    sfx("star"); sfx("combo");
+    toast("특송 완수 — " + st.name + " · +" + bonus + " G", "good");
+    S.rush = null;
+    S.rushT = 20 + seedRnd() * 10;
+  }
+
+  function rushAllowed() {
+    return S.mode === "endless" || (S.mode === "campaign" && S.stageIndex >= 3);
+  }
+
+  function maybeRush(dt) {
+    if (!rushAllowed() || S.status !== "play") return;
+    if (S.rush) {
+      S.rush.left -= dt;
+      if (S.rush.left <= 0) {
+        const st = S.stations[S.rush.st];
+        S.rush = null; S.rushT = 16 + seedRnd() * 8;
+        if (st) RC.R.popup(st.x + 0.5, st.y - 0.5, "특송 시간 초과", "#c9b48d", 11);
+      }
+      return;
+    }
+    S.rushT -= dt;
+    if (S.rushT > 0) return;
+    S.rushT = 4;
+    const cands = [];
+    S.stations.forEach((st) => {
+      if (!S.tiles[st.tile].dirs) return;
+      RC.STATION[st.type].needs.forEach((kind) => {
+        const producers = S.stations.filter((o) => RC.STATION[o.type].makes === kind && bfs(o.tile, st.tile));
+        if (producers.length) cands.push({ st: st, kind: kind });
+      });
+    });
+    if (!cands.length) return;
+    const pick = cands[Math.floor(seedRnd() * cands.length) % cands.length];
+    const need = 2;
+    S.rush = {
+      st: pick.st.id, kind: pick.kind, need: need, got: 0,
+      dur: S.master ? 13 : 15, left: S.master ? 13 : 15,
+      bonus: 50 + 12 * Math.max(0, S.stageIndex) + Math.round(20 * (S.payMul - 1))
+    };
+    toast("특송 — " + RC.CARGO[pick.kind].name + " " + need + "개 → " + pick.st.name, "good");
+    sfx("whistle");
+    pick.st.glow = 1;
+  }
+
   function capCost(st) {
     return 70 + Math.max(0, st.cap - (S.def.cap || RC.CAP)) * 55;
   }
@@ -754,7 +901,8 @@ window.RC = window.RC || {};
   function upgradeStation(id) {
     const st = S.stations[id];
     if (!st || S.status !== "play") return false;
-    if (st.cap >= 12) { toast("대기 한도는 12칸까지입니다", "info"); return false; }
+    const capMax = S.mode === "endless" ? 16 : 12;
+    if (st.cap >= capMax) { toast("대기 한도는 " + capMax + "칸까지입니다", "info"); return false; }
     const cost = capCost(st);
     if (S.money < cost) { sfx("error"); toast("골드가 부족합니다 — 한도 확장 " + cost + " G", "bad"); return false; }
     S.money -= cost; S.stats.spent += cost;
@@ -792,7 +940,9 @@ window.RC = window.RC || {};
       money: Math.round(S.money), time: Math.round(S.time), left: Math.max(0, Math.round(S.limit - S.time)), lostLimit: S.lostLimit,
       goal: S.def ? S.def.goal : 0, trains: S.trains.length, capacity: S.capacity,
       stations: S.stations.length, comboMul: S.comboMul, combo: S.combo,
-      mode: S.mode, dayKey: S.dayKey, stats: S.stats
+      mode: S.mode, dayKey: S.dayKey, stats: S.stats, master: S.master,
+      rush: S.rush ? { st: S.rush.st, kind: S.rush.kind, need: S.rush.need, got: S.rush.got, left: Math.max(0, S.rush.left) } : null,
+      rushDone: S.rushDone
     };
   }
 
@@ -800,6 +950,7 @@ window.RC = window.RC || {};
     S, start, init, update, summary, stationInfo, capCost, upgradeStation, cancelDrag, idx, inb, bfs, distMap, neighbors,
     tileAt, startDrag, extendDrag, endDrag, tapTile, buyTrain, buyWagon, setTool, setSpeed, togglePause,
     addStation, connectedStations, stationPairsConnected, trainAt, junctionDirs, dirName, cycleJunction,
+    upgradeExpress, upgradeTrainWagon, trainInfo, findTrain, trainCap,
     setToast: (fn) => { toastFn = fn; }, setSfx: (fn) => { sfx = fn; },
     get tileList() { return S.tiles; }
   };

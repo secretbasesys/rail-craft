@@ -94,6 +94,17 @@
     <div class="sc-actions"><button class="sc-up" id="scUp">대기 한도 +1</button><button class="sc-sw hidden" id="scSw">분기 · 자동</button></div>
   </div>
 
+  <!-- 선택한 열차 카드 -->
+  <div class="station-card train-card hidden" id="trainCard">
+    <div class="sc-head"><b id="tcName">열차 1</b><span id="tcState">운송 중</span><button class="sc-x" id="tcClose" aria-label="닫기">✕</button></div>
+    <div class="sc-row" id="tcRow"></div>
+    <div class="sc-actions tc-actions">
+      <button class="sc-sw" id="tcHold">정지</button>
+      <button class="sc-up" id="tcExpress">급행 · 190 G</button>
+      <button class="sc-up" id="tcWagon">적재 +1 · 120 G</button>
+    </div>
+  </div>
+
   <!-- 첫 안내 -->
   <div id="hint" class="hidden">
     <div class="hint-hand"><span></span></div>
@@ -118,6 +129,10 @@
           <button class="btn line" id="btnDaily">오늘의 노선</button>
           <button class="btn line" id="btnEndless">무한 배차</button>
         </div>
+        <div class="row2 row3">
+          <button class="btn line" id="btnCodexTitle">철도 도감</button>
+          <button class="btn line" id="btnAchTitle">업적 <b id="achTitleN">0/20</b></button>
+        </div>
         <div class="title-meta">
           <span>완주 <b id="metaStages">0</b>/8</span><i></i><span>별 <b id="metaStars">0</b>/24</span><i></i><span>무한 최고 <b id="metaBest">0</b></span>
         </div>
@@ -136,6 +151,14 @@
       <div><h2>대륙 노선도</h2><p>지역을 골라 선로를 이으세요</p></div>
       <div class="map-stars"><img class="ci" data-icon="star" alt=""><b id="mapStars">0</b>/24</div>
     </header>
+    <div class="diff-row">
+      <span class="diff-label">난이도</span>
+      <div class="diff-toggle" id="diffToggle">
+        <button data-d="normal" class="on">일반</button>
+        <button data-d="master">특급</button>
+      </div>
+      <span class="diff-note" id="diffNote">예산 · 목표 기본</span>
+    </div>
     <div class="stage-grid" id="stageGrid"></div>
     <div class="map-foot">
       <button class="btn line" id="btnMapDaily">오늘의 노선</button>
@@ -162,6 +185,7 @@
           <button class="btn line" id="btnPauseSound">소리 켜짐</button>
           <button class="btn line" id="btnPauseMusic">음악 켜짐</button>
         </div>
+        <button class="btn line" id="btnPauseCodex">철도 도감</button>
         <button class="btn line" id="btnPauseHelp">조작법 · 규칙</button>
         <p class="pause-note">선로는 언제든 철거할 수 있고, 철거하면 60%를 돌려받습니다.</p>
       </div>
@@ -197,8 +221,8 @@
       <div class="endless-body">
         <div class="endless-art" id="endlessArt"></div>
         <ul class="rule-list">
-          <li><b>5분</b> 동안 화물을 나릅니다. 24초마다 새 역이 열립니다.</li>
-          <li>화물이 <b>8번</b> 넘치면 그날의 배차는 끝납니다.</li>
+          <li>최대 <b>5분</b> 동안 화물을 나릅니다. 28초마다 새 역이 열립니다.</li>
+          <li>화물이 <b>12번</b> 넘치면 배차가 끝납니다. 1분마다 역 한도가 +1 넓어집니다.</li>
           <li>점수는 <b>운송한 화물 수</b> — 최고 기록에 도전하세요.</li>
         </ul>
         <div class="daily-rec"><div><b id="endlessBest">0</b><span>최고 운송</span></div><div><b id="endlessPlays">0</b><span>도전 횟수</span></div></div>
@@ -228,6 +252,23 @@
     </div>
   </section>
 
+  <!-- 철도 도감 -->
+  <section class="screen sheet" id="scrCodex">
+    <div class="sheet-panel codex-panel">
+      <header class="sheet-head">
+        <div><h2>철도 도감</h2><p id="codexSub">화물 · 역 · 지형 · 기믹</p></div>
+        <button class="x-btn" id="btnCodexClose" aria-label="닫기">✕</button>
+      </header>
+      <div class="codex-tabs" id="codexTabs">
+        <button data-tab="cargo" class="on">화물</button>
+        <button data-tab="stations">역</button>
+        <button data-tab="terrain">지형</button>
+        <button data-tab="gimmick">기믹</button>
+      </div>
+      <div class="codex-body" id="codexBody"></div>
+    </div>
+  </section>
+
   <!-- 업적 -->
   <section class="screen sheet" id="scrAch">
     <div class="sheet-panel ach-panel">
@@ -250,8 +291,8 @@
         <div class="help-row"><span class="help-ico">①</span><div><b>역에서 역으로 드래그</b><p>선로가 그려지고 값이 미리 보입니다. 손을 떼면 기차가 출발합니다. 역이나 기존 선로 위에서 시작하세요.</p></div></div>
         <div class="help-row"><span class="help-ico">②</span><div><b>화물은 색과 아이콘으로</b><p>역 간판의 아이콘은 그 역이 받는 화물입니다. 밀→마을, 석탄→제철소, 강철→항구, 생선→마을·도시, 여행객→도시.</p></div></div>
         <div class="help-row"><span class="help-ico">③</span><div><b>갈림길은 탭으로</b><p>선로가 세 갈래 이상 모이는 곳을 탭하면 열차가 탈 방향이 바뀝니다.</p></div></div>
-        <div class="help-row"><span class="help-ico">④</span><div><b>기차를 탭하면 정지</b><p>다시 탭하면 출발합니다. 상단 ⏸/⏩로 멈추거나 두 배속으로 볼 수 있습니다.</p></div></div>
-        <div class="help-row"><span class="help-ico">⑤</span><div><b>화물이 넘치기 전에</b><p>역마다 대기 한도(기본 6칸)가 있습니다. 넘치면 화물이 사라지고 별을 잃습니다. 적체가 한도를 넘으면 배차가 중단됩니다.</p></div></div>
+        <div class="help-row"><span class="help-ico">④</span><div><b>열차를 탭하면 열차 카드</b><p>정지·출발을 고르고, 그 열차만 <b>급행 개조</b>(속도 +45%)나 <b>적재 칸 +1</b>을 할 수 있습니다. 열차를 한 번 더 탭하면 바로 정지합니다.</p></div></div>
+        <div class="help-row"><span class="help-ico">⑤</span><div><b>화물이 넘치기 전에</b><p>역마다 대기 한도(기본 6칸)가 있습니다. 가득 차면 6초마다 화물 하나를 잃고 별을 잃습니다. 적체가 한도를 넘으면 배차가 중단됩니다.</p></div></div>
         <div class="help-row"><span class="help-ico">⑥</span><div><b>역을 확장하세요</b><p>역을 탭하면 <b>대기 한도 +1</b>을 살 수 있습니다. 기차·화차를 늘리는 것보다 싼 대신 그 역만 버팁니다.</p></div></div>
         <p class="help-foot">철거 도구로 선로를 지우면 60%를 돌려받습니다.</p>
       </div>

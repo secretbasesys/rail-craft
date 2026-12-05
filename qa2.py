@@ -115,9 +115,9 @@ async def main():
         n0 = await pg.evaluate("() => RC.G.S.stations.length")
         await pg.evaluate("() => { RC.G.update(0.05); }")
         check("endless spawns station", n0 >= 2, n0)
-        await pg.evaluate("() => { RC.G.S.lost = 8; RC.G.update(0.05); }")
+        await pg.evaluate("() => { RC.G.S.lost = RC.G.S.lostLimit; RC.G.update(0.05); }")
         await pg.wait_for_timeout(1000)
-        check("endless ends at lost 8", await pg.evaluate("() => RC.G.summary().status") == "lost")
+        check("endless ends at lost limit", await pg.evaluate("() => RC.G.summary().status") == "lost")
         await pg.screenshot(path=f"{OUT}/qa2_endless_end.png")
         await ctx.close()
 

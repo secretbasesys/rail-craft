@@ -137,6 +137,11 @@ b{font-variant-numeric:tabular-nums;font-weight:700}
 .ts-list{display:flex;gap:5px;overflow-x:auto;pointer-events:auto;flex:1;height:36px;align-items:center;scrollbar-width:none}
 .ts-list::-webkit-scrollbar{display:none}
 .ts-chip{flex:0 0 auto;display:flex;align-items:center;gap:3px;border:1.5px solid #b8a583;background:#fff9ea;border-radius:7px;padding:3px 6px;font-size:9px;color:#4c3a28}
+.ts-chip .tno{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;color:#fff8e6;
+  font-size:9px;font-weight:700;border:1px solid rgba(58,42,30,.65);text-shadow:0 1px 0 rgba(0,0,0,.3)}
+.ts-chip.sel{border-color:#3f7a3a;background:#f0f9e2;box-shadow:0 0 0 1px #3f7a3a inset}
+.ts-chip.exp{border-color:#d9a33a;background:#fff4cf}
+.ts-chip.exp b{color:#9a5b00}
 .ts-chip img.t{width:15px;height:15px}
 .ts-chip img.c{width:11px;height:11px}
 .ts-chip b{font-size:9px;color:#3f7a3a}
@@ -236,7 +241,7 @@ b{font-variant-numeric:tabular-nums;font-weight:700}
 .stage-card .sc-bg{position:absolute;inset:0;opacity:.5}
 .stage-card .sc-no{position:relative;font-size:9px;color:#8a6a44;letter-spacing:1px}
 .stage-card h3{position:relative;margin:0;font-size:14px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.stage-card p{position:relative;margin:0;font-size:10px;color:#5e4a34;line-height:1.35}
+.stage-card p{position:relative;margin:0;font-size:10px;color:#5e4a34;line-height:1.35;word-break:keep-all}
 .stage-card p.sc-star-note{font-size:9px;color:#8a6a44}
 .stage-card .sc-stars{position:relative;display:flex;gap:2px;margin-top:auto;padding-top:5px}
 .stage-card .sc-stars img{width:14px;height:14px;filter:grayscale(1);opacity:.35}
@@ -246,6 +251,42 @@ b{font-variant-numeric:tabular-nums;font-weight:700}
 .stage-card .sc-go{position:absolute;right:8px;bottom:8px;font-size:10px;background:#ffe9ad;border:1px solid var(--ink);border-radius:5px;padding:1px 5px}
 .map-foot{width:min(100%,760px);display:flex;gap:7px;margin-top:9px}
 .map-foot .btn{flex:1;height:38px;font-size:11px}
+
+/* ── 난이도 토글 ─────────────────────────────── */
+.diff-row{width:min(100%,760px);display:flex;align-items:center;gap:8px;margin:-4px 0 8px;font-size:10px;color:#6b563f}
+.diff-row .diff-label{font-size:9px;letter-spacing:1px;color:#8a6a44}
+.diff-toggle{display:flex;border:2px solid var(--ink);border-radius:9px;overflow:hidden;background:#f6eeda;box-shadow:0 2px 0 rgba(58,42,30,.2)}
+.diff-toggle button{height:26px;padding:0 12px;font-size:11px;color:#6b563f}
+.diff-toggle button.on{background:linear-gradient(#ffe9ad,#f0b840);color:#3a2a1e;font-weight:700}
+.diff-row .diff-note{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.master-mode .diff-note{color:#a8402c;font-weight:700}
+.stage-card.mcard{border-color:#a8402c}
+.stage-card.mcard .sc-bg{opacity:.32}
+.sc-mtag{display:inline-block;white-space:nowrap;font-size:8px;letter-spacing:1px;color:#fff4e2;background:#a8402c;border-radius:4px;padding:0 4px;vertical-align:1px}
+.stage-card.mcard .sc-go{background:#ffd9c9;border-color:#a8402c;color:#7a2a1a}
+
+/* ── 철도 도감 ───────────────────────────────── */
+.codex-tabs{display:flex;gap:4px;padding:8px 12px 0}
+.codex-tabs button{flex:1;height:30px;border:2px solid #c9b48d;border-radius:8px;background:#f6eeda;font-size:11px;color:#6b563f}
+.codex-tabs button.on{background:#ffe9ad;border-color:var(--ink);color:#3a2a1e;font-weight:700;box-shadow:0 2px 0 rgba(58,42,30,.2)}
+.codex-body{padding:9px 12px 14px;overflow:auto;display:flex;flex-direction:column;gap:6px;min-height:0}
+.cx-lead{margin:0 0 2px;font-size:10px;color:#7a6248;line-height:1.5}
+.cx-row{display:flex;gap:8px;align-items:center;border:2px solid #e2d4b6;background:#fff9ea;border-radius:9px;padding:6px 8px}
+.cx-row img{width:26px;height:26px;image-rendering:pixelated;flex:0 0 auto}
+.cx-t{width:96px;flex:0 0 auto;min-width:0}
+.cx-t b{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cx-t span{display:block;font-size:9.5px;color:#2f6b4f;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cx-row>p{margin:0;flex:1;min-width:0;font-size:10px;color:#6b563f;line-height:1.45;word-break:keep-all}
+.cx-role{font-style:normal;font-size:8px;letter-spacing:0;border-radius:4px;padding:0 3px;color:#fff6e2;vertical-align:1px}
+.cx-role.r-farm{background:#b98a2e}.cx-role.r-mine{background:#5b5b66}.cx-role.r-iron{background:#b45a3a}
+.cx-role.r-port{background:#3f7fa8}.cx-role.r-town{background:#a85f4b}.cx-role.r-city{background:#8a5cc0}
+.cx-sw{width:16px;height:16px;border-radius:4px;border:2px solid var(--ink);flex:0 0 auto}
+.cx-chain{font-size:10px;color:#3a2a1e;background:#fff2c4;border:2px dashed #d9a33a;border-radius:8px;padding:7px 8px;line-height:1.55;margin-top:2px}
+.cx-gim{display:flex;gap:8px;align-items:baseline;border:2px solid #e2d4b6;background:#fff9ea;border-radius:9px;padding:6px 8px}
+.cx-gim b{font-size:11px;flex:0 0 auto;width:78px}
+.cx-gim p{margin:0;font-size:10px;color:#5a4732;line-height:1.45;flex:1;word-break:keep-all}
+.cx-foot{margin:2px 0 0;font-size:9.5px;color:#7a6248;line-height:1.5}
+body.desktop .codex-panel{width:min(94vw,560px)}
 
 /* ── 일시정지/시트 본문 ──────────────────────────── */
 .pause-body,.daily-body,.endless-body,.help-body{padding:14px;overflow:auto}
@@ -310,6 +351,15 @@ b{font-variant-numeric:tabular-nums;font-weight:700}
 .hint-tip:after{content:"";position:absolute;left:50%;top:100%;margin-left:-5px;border:5px solid transparent;border-top-color:#ffd25e}
 .rotate-hint{display:none}
 
+/* ── 열차 카드 ───────────────────────────────── */
+.train-card .sc-head span{background:#fff2c4;border-color:#d9a33a;color:#7a5c1e}
+.tc-actions{gap:4px}
+.tc-actions .sc-sw,.tc-actions .sc-up{margin-left:0;flex:1 1 0;min-width:0;padding:0 4px;font-size:10px;height:30px;overflow:hidden;text-overflow:ellipsis}
+.tc-actions .sc-sw{border-color:#a8402c;background:#ffe9df;color:#8a2c1a}
+.tc-cap{background:#fff8e6;border:1px solid #e0cfa8;border-radius:6px;padding:2px 5px}
+.tc-dest{color:#2f6b4f;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:118px}
+.tc-empty{color:#8a7252}
+
 /* ── 데스크톱 ─────────────────────────────────── */
 body.desktop #hud{padding-left:14px;padding-right:calc(348px + 14px)}
 body.desktop #hud .chip{height:30px;font-size:13px}
@@ -323,6 +373,7 @@ body.desktop .screen.map{justify-content:center}
 body.desktop .map-foot{margin-top:14px}
 body.desktop .map-head,body.desktop .map-foot{width:min(100%,980px)}
 body.desktop .title-wrap{margin-left:-160px}
+body.desktop .station-card{left:14px;right:auto;width:330px;bottom:74px}
 body.desktop #bottomBar .station-card{left:14px;right:auto;width:330px;bottom:74px}
 body.desktop .screen.map{padding-left:20px;padding-right:20px}
 
@@ -332,7 +383,13 @@ body.wide #hud .hud-row .chip{height:22px;font-size:11px;padding:0 6px}
 body.wide #hud .ico-btn{height:24px;width:28px}
 body.wide #hud .hud-sub{margin-top:2px;font-size:10px}
 body.wide #bottomBar{padding-bottom:calc(2px + var(--safe-bottom));padding-top:2px}
-body.wide .tool,body.wide .buy{height:40px;width:44px}
+body.wide .tool{height:44px;width:46px}
+body.wide .buy{height:40px;width:auto;flex-direction:row;padding:0 9px;gap:5px}
+body.wide .buy img{width:16px;height:16px}
+body.wide .buy b,body.wide .buy span{font-size:10px}
+body.wide .station-card{left:8px;right:auto;width:min(330px,60vw);bottom:calc(50px + var(--safe-bottom))}
+body.wide .tc-actions button{height:26px;font-size:9.5px}
+body.wide .station-card .sc-row{font-size:10px}
 body.wide #stationBoard,body.wide #trainStrip,body.wide #goalBar{display:none !important}
 body.wide .title-wrap{gap:8px;padding-bottom:30px}
 body.wide .logo-en{font-size:24px}
@@ -346,4 +403,14 @@ body.wide .screen.map{padding-top:calc(6px + var(--safe-top))}
   #hud .hud-btns .ico-btn{width:28px}
   .logo-en{font-size:29px}
   .logo h1{font-size:23px}
+}
+@media (max-width:345px){
+  #hud{padding-left:5px;padding-right:5px}
+  #hud .hud-row{gap:3px}
+  #hud .chip{padding:0 5px;gap:2px}
+  #hud .chip.gold>span{display:none}
+  #hud .hud-btns{gap:3px}
+  #hud .hud-btns .ico-btn{width:26px}
+  #hud .hud-sub #hudObjective{max-width:70vw}
+  .diff-row .diff-note{display:none}
 }

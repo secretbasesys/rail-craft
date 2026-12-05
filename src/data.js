@@ -3,7 +3,7 @@ window.RC = window.RC || {};
 (function (RC) {
   "use strict";
 
-  RC.VERSION = "v1.5.0";
+  RC.VERSION = "v1.8.0";
   RC.BASE = 32;                      // 아트 타일 원본 크기
   RC.W = 11; RC.H = 9;               // 모든 스테이지 공통 그리드
 
@@ -197,7 +197,7 @@ window.RC = window.RC || {};
     spawn: [
       [5, 4, "mine"], [8, 1, "city"], [2, 6, "port"], [5, 7, "iron"],
       [9, 3, "town"], [1, 0, "city"], [6, 0, "farm"], [3, 8, "mine"],
-      [10, 5, "port"], [4, 3, "farm"], [7, 2, "town"], [0, 4, "port"]
+      [10, 5, "port"], [4, 3, "farm"]
     ],
     start: [[2, 2, "farm"], [8, 6, "town"]]
   };
@@ -210,6 +210,62 @@ window.RC = window.RC || {};
     { key: "longhaul", name: "긴 노선", desc: "화물 값 +30%", pay: 1.3 },
     { key: "rush", name: "잦은 적체", desc: "화물 생산 +45% · 한도 5칸", rate: 0.69, cap: 5 }
   ];
+
+  // 열차 개조 — 급행 기관차 / 적재 칸 +1 (열차마다 따로)
+  RC.EXPRESS_MUL = 1.45;
+  RC.TRAIN_COLORS = ["#d94f43", "#3f7fd0", "#4f9f4a", "#c98a2e", "#8a5cc0", "#2f9e9e", "#b4525c", "#6f6a9a"];
+  RC.expressCost = function (def) {
+    return Math.round(((def && def.trainCost) || 150) * 1.25 / 10) * 10;
+  };
+  RC.trainWagonCost = function (def, n) {
+    return Math.round((((def && def.wagonCost) || 140) * (0.85 + n * 0.55)) / 10) * 10;
+  };
+
+  // 특급(마스터) — 예산 적음 · 화물 빨리 쌓임 · 목표 상향
+  RC.masterDef = function (def) {
+    const d = Object.assign({}, def);
+    d.master = true;
+    d.budget = Math.round(def.budget * 0.85 / 10) * 10;
+    d.time = Math.round(def.time * 0.88);
+    d.goal = def.goal ? Math.round(def.goal * 1.15) : 0;
+    d.rate = Math.round(def.rate * 0.9 * 100) / 100;
+    d.trainCost = Math.round(def.trainCost * 1.1 / 10) * 10;
+    d.wagonCost = Math.round(def.wagonCost * 1.1 / 10) * 10;
+    d.tip = "특급 — " + (def.tip || "선로와 예산을 아껴 쓰세요");    return d;
+  };
+
+  // 철도 도감 — 화물 사슬·역·지형·특수 기믹
+  RC.CODEX = {
+    cargo: [
+      { kind: "wheat", from: "농장", to: "마을", note: "가장 가까운 사슬. 마을이 밀을 받습니다." },
+      { kind: "coal", from: "탄광", to: "제철소", note: "강철의 원료. 제철소가 없으면 쌓이기만 합니다." },
+      { kind: "steel", from: "제철소", to: "항구", note: "석탄 → 강철. 항구가 강철을 받습니다." },
+      { kind: "fish", from: "항구", to: "마을 · 도시", note: "강철 → 생선. 마을과 도시가 함께 받습니다." },
+      { kind: "people", from: "마을 · 도시", to: "도시", note: "여행객은 도시로만 갑니다. 값이 가장 셉니다." }
+    ],
+    stations: [
+      { type: "farm", role: "생산", line: "밀을 냅니다", note: "가장 먼저 세울 생산역. 마을과 이으세요." },
+      { type: "mine", role: "생산", line: "석탄을 냅니다", note: "제철소와 이어야 석탄이 강철이 됩니다." },
+      { type: "iron", role: "가공", line: "석탄 → 강철", note: "연기가 짙어지면 가공 중. 석탄이 끊기면 멈춥니다." },
+      { type: "port", role: "가공", line: "강철 → 생선", note: "강철을 받아 생선을 냅니다. 마을·도시로 보내세요." },
+      { type: "town", role: "소비", line: "밀 · 생선 수요", note: "여행객을 조금 냅니다. 도시로 보냅니다." },
+      { type: "city", role: "소비", line: "밀 · 생선 · 여행객", note: "가장 많이 받습니다. 여행객 값이 가장 큽니다." }
+    ],
+    terrain: [
+      { key: "grass", note: "기본 선로 값." },
+      { key: "forest", note: "나무를 베고 놓습니다. 조금 비쌉니다." },
+      { key: "water", note: "다리가 놓입니다. 비싸지만 강을 가르면 크게 돌아가지 않습니다." },
+      { key: "rock", note: "터널. 가장 비쌉니다. 돌아가는 길과 값을 견주세요." }
+    ],
+    gimmick: [
+      { name: "분기", desc: "선로가 세 갈래 이상 모이는 곳은 탭해 열차가 탈 방향을 정합니다." },
+      { name: "대기 한도", desc: "역마다 화물이 쌓이는 한도. 가득 차면 6초마다 하나를 잃습니다." },
+      { name: "연속 배달", desc: "4.2초 안에 다시 배달하면 ×1.12씩 오릅니다 (최대 ×2)." },
+      { name: "급행 기관차", desc: "열차를 골라 개조하면 속도 +45% · 황금 트림 · 짙은 연기." },
+      { name: "특송", desc: "4지역부터 주기적으로 뜹니다. 제한 시간 안에 아이콘 화물을 그 역으로." },
+      { name: "특급 난이도", desc: "지역 카드에서 특급을 켜면 예산↓ · 화물↑ · 목표↑. 별은 따로 쌓입니다." }
+    ]
+  };
 
   // 업적 — 누적 기록과 한 판 기록
   RC.ACH = [
@@ -224,7 +280,15 @@ window.RC = window.RC || {};
     { id: "endless50", name: "무한 배차 50", desc: "무한 배차에서 50개 운송", goal: 50, of: "endless" },
     { id: "daily", name: "오늘의 기관사", desc: "오늘의 노선 완주", goal: 1, of: "daily" },
     { id: "wagon3", name: "만재 화차", desc: "화차 3칸까지 확장", goal: 3, of: "wagons" },
-    { id: "all8", name: "대륙 횡단", desc: "8지역 모두 완주", goal: 8, of: "clears" }
+    { id: "all8", name: "대륙 횡단", desc: "8지역 모두 완주", goal: 8, of: "clears" },
+    { id: "express", name: "급행 기관차", desc: "열차를 급행으로 개조", goal: 1, of: "express" },
+    { id: "rush1", name: "첫 특송", desc: "특송 요청을 완수", goal: 1, of: "rush" },
+    { id: "rush10", name: "특송반장", desc: "특송 10회 완수", goal: 10, of: "rush" },
+    { id: "master1", name: "특급 기관사", desc: "특급 난이도로 지역 완주", goal: 1, of: "masterClears" },
+    { id: "master8", name: "특급 대륙 횡단", desc: "특급 8지역 완주", goal: 8, of: "masterClears" },
+    { id: "codex", name: "철도 박사", desc: "철도 도감 열람", goal: 1, of: "codex" },
+    { id: "star24", name: "모든 별", desc: "별 24개 모으기", goal: 24, of: "stars" },
+    { id: "gold10k", name: "만 골드", desc: "누적 10,000 G 벌기", goal: 10000, of: "goldTotal" }
   ];
 
   RC.PAY_BASE = 24;
