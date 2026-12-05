@@ -6,12 +6,14 @@ window.RC = window.RC || {};
   const $$ = (q) => Array.prototype.slice.call(document.querySelectorAll(q));
   const G = RC.G, S = RC.G.S;
   const SAVE_KEY = "rc_save_v1";
+  const RUN_KEY = "rc_run_v1";
   let save = { stars: {}, starsM: {}, last: 0, endlessBest: 0, endlessPlays: 0, daily: {}, tipSeen: false, ach: {}, total: {}, diff: "normal" };
   let playing = false, curDef = null, curOpts = null;
   const mode = () => (curOpts && curOpts.mode) || "campaign";
   let lastFrame = 0, hudT = 0, panelT = 0, hintOn = false, ended = false;
   const toasts = [];
   let pointer = { down: false, moved: false, sx: 0, sy: 0, id: null, t: 0 };
+  let dropArmT = 0;
 
   function loadSave() {
     try {
@@ -50,6 +52,63 @@ window.RC = window.RC || {};
 
   function writeSave() {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
+  }
+
+  // ── 진행 중인 판 저장 (새로고침 이어하기) ────────────────
+  let autoT = 0;
+  function readRun() {
+    try {
+      const raw = localStorage.getItem(RUN_KEY);
+      if (!raw) return null;
+      const run = JSON.parse(raw);
+      if (!run || run.v !== 2 || !run.state || !run.tiles || !run.trains) return null;
+      if (run.mode === "daily" && run.dayKey !== RC.dayKey()) return null;
+      if (run.mode === "campaign" && !RC.STAGES[run.stageIndex]) return null;
+      return run;
+    } catch (e) { return null; }
+  }
+  function saveRun() {
+    if (!playing || !S.def || S.status !== "play") return;
+    const snap = G.snapshot();
+    if (!snap) return;
+    try { localStorage.setItem(RUN_KEY, JSON.stringify(snap)); } catch (e) {}
+  }
+  function dropRun() {
+    try { localStorage.removeItem(RUN_KEY); } catch (e) {}
+    updateResume();
+  }
+  function pushLog(key, item) {
+    const arr = save[key] = Array.isArray(save[key]) ? save[key] : [];
+    arr.unshift(item);
+    while (arr.length > 5) arr.pop();
+  }
+  function agoText(at) {
+    const s = Math.max(0, Math.round((Date.now() - (at || 0)) / 1000));
+    if (s < 60) return "방금 전";
+    if (s < 3600) return Math.round(s / 60) + "분 전";
+    return Math.round(s / 3600) + "시간 전";
+  }
+  function runTitle(run) {
+    const def = G.runDef(run);
+    if (run.mode === "endless") return "무한 배차";
+    if (run.mode === "daily") return "오늘의 노선";
+    return def.name + (run.master ? " · 특급" : "");
+  }
+  function runMeta(run) {
+    const st = run.state, goal = G.runDef(run).goal || 0;
+    if (run.mode === "endless") return "운송 " + st.delivered + "개 · " + fmtTime(st.time) + " 경과";
+    return "화물 " + st.delivered + (goal ? "/" + goal : "") + " · 남은 " + fmtTime(Math.max(0, st.limit - st.time));
+  }
+  function updateResume() {
+    const card = $("#resumeCard");
+    if (!card) return;
+    const run = readRun();
+    if (!run) { card.classList.add("hidden"); return; }
+    $("#resumeName").textContent = runTitle(run);
+    $("#resumeMeta").textContent = runMeta(run);
+    const kick = card.querySelector(".resume-k");
+    if (kick) kick.textContent = "저장된 판 · " + agoText(run.at);
+    card.classList.remove("hidden");
   }
 
   function iconSet() {
@@ -145,7 +204,7 @@ window.RC = window.RC || {};
     beginPlay();
   }
 
-  function beginPlay() {
+  function beginPlay(resume) {
     ended = false; playing = true;
     hideScreens();
     $("#hud").classList.remove("hidden");
@@ -159,7 +218,9 @@ window.RC = window.RC || {};
     $("#stationCard").classList.add("hidden");
     $("#trainCard").classList.add("hidden");
     G.setToast(toast); G.setSfx(RC.Audio.play);
-    G.start(curDef, curOpts);
+    if (resume) G.restore(resume); else G.start(curDef, curOpts);
+    // 새로 시작한 판은 바로 저장 — 1.6초 안에 새로고침해도 이 판이 이어집니다
+    if (!resume) { autoT = 0; saveRun(); }
     S.speed = 1; S.tool = "build";
     $("#btnBuild").classList.add("on"); $("#btnRemove").classList.remove("on");
     RC.R.buildStatic(S);
@@ -167,7 +228,7 @@ window.RC = window.RC || {};
     RC.Audio.unlock();
     buildLegend();
     S.selectedStation = -1;
-    hintOn = !!(curOpts.tutorial && curDef.id === 0);
+    hintOn = !resume && !!(curOpts.tutorial && curDef.id === 0);
     if (hintOn) {
       const f = S.stations[0], t = S.stations[1];
       if (f && t) {
@@ -177,10 +238,22 @@ window.RC = window.RC || {};
     }
     RC.Audio.setMood(curDef.biome === "snow" ? "snow" : (curDef.id >= 5 ? "busy" : "day"));
     boardSig = ""; panelSig = ""; tsSig = "";
-    if (!(curOpts.tutorial && curDef.id === 0)) showStageIntro();
+    autoT = 0;
+    if (resume) {
+      toast("이어서 달립니다 — " + runTitle(resume) + " · " + runMeta(resume), "info");
+    } else if (!(curOpts.tutorial && curDef.id === 0)) showStageIntro();
     updateHUD(true);
     updateHint();
     // 시작 안내는 스테이지 소개 카드가 대신합니다
+  }
+
+  function resumeRun() {
+    const run = readRun();
+    if (!run) { updateResume(); showMap(); return; }
+    curDef = G.runDef(run);
+    curOpts = G.runOpts(run);
+    RC.Audio.unlock(); RC.Audio.play("click");
+    beginPlay(run);
   }
 
   let introTimer = null;
@@ -234,7 +307,7 @@ window.RC = window.RC || {};
     $("#metaStages").textContent = cleared;
     $("#metaStars").textContent = st;
     $("#metaBest").textContent = save.endlessBest || 0;
-    $("#btnContinue").classList.toggle("hidden", !cleared);
+    updateResume();
     const got = Object.keys(save.ach || {}).length;
     $("#achTitleN").textContent = got + "/" + RC.ACH.length;
   }
@@ -293,6 +366,7 @@ window.RC = window.RC || {};
     if (!playing) return;
     S.paused = true;
     G.cancelDrag();
+    saveRun();
     $("#pauseSub").textContent = curDef.name + " · 화물 " + S.delivered + "/" + (curDef.goal || "∞") + " · " + fmtTime(Math.max(0, S.limit - S.time)) + " 남음";
     $("#btnPauseSound").textContent = RC.Audio.isMuted() ? "소리 꺼짐" : "소리 켜짐";
     $("#btnPauseMusic").textContent = RC.Audio.isMusic() ? "음악 켜짐" : "음악 꺼짐";
@@ -316,8 +390,50 @@ window.RC = window.RC || {};
       box.appendChild(el);
     });
     $("#dailyBest").textContent = rec.best || 0;
+    $("#dailyTime").textContent = rec.clear ? fmtTime(rec.time || 0) : "—";
     $("#dailyStages").textContent = rec.plays || 0;
+    buildDailyRecs(day);
     show("scrDaily");
+  }
+
+  // 날짜별 기록 — 완주한 날은 완주 시간, 아직이면 버틴 시간
+  function buildDailyRecs(today) {
+    const box = $("#dailyRecs");
+    if (!box) return;
+    const days = Object.keys(save.daily || {}).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort().reverse().slice(0, 5);
+    if (!days.length) {
+      box.innerHTML = '<p class="rec-empty">아직 기록이 없습니다 — 오늘의 노선을 달려 보세요.</p>';
+      return;
+    }
+    box.innerHTML = days.map((k) => {
+      const r = save.daily[k] || {};
+      const md = k.slice(5).replace("-", ".");
+      const n = r.best || 0;
+      const t = r.clear ? (r.time || 0) : (r.last || 0);
+      const cls = "rec-row" + (k === today ? " on" : "") + (r.clear ? " clear" : "");
+      return '<div class="' + cls + '"><span class="rec-d">' + md + (k === today ? " <b>오늘</b>" : "") + '</span>' +
+        '<b class="rec-n">' + n + '</b><span class="rec-t">' + (t ? fmtTime(t) : "—") + '</span>' +
+        '<i class="rec-b">' + (r.clear ? "완주" : "도전") + '</i></div>';
+    }).join("");
+  }
+
+  function buildEndlessRecs() {
+    const box = $("#endlessRecs");
+    if (!box) return;
+    const log = Array.isArray(save.endlessLog) ? save.endlessLog : [];
+    if (!log.length) {
+      box.innerHTML = '<p class="rec-empty">아직 기록이 없습니다 — 첫 배차를 시작해 보세요.</p>';
+      return;
+    }
+    const best = save.endlessBest || 0;
+    let marked = false;
+    box.innerHTML = log.slice(0, 3).map((r) => {
+      const isBest = !marked && r.n === best;
+      if (isBest) marked = true;
+      return '<div class="rec-row' + (isBest ? " best" : "") + '"><span class="rec-d">' + (r.d || "").slice(5).replace("-", ".") + '</span>' +
+        '<b class="rec-n">' + (r.n || 0) + '</b><span class="rec-t">' + fmtTime(r.t || 0) + '</span>' +
+        '<i class="rec-b">' + (isBest ? "최고" : "") + '</i></div>';
+    }).join("");
   }
 
   function openEndless() {
@@ -329,7 +445,9 @@ window.RC = window.RC || {};
       "<li>" + Math.round(ED.relaxAt / 60) + "분이 지나면 화물이 넘칠 때 <b>" + ED.relaxGap + "초에 하나</b>만 잃습니다.</li>" +
       "<li>점수는 <b>운송한 화물 수</b> — 최고 기록에 도전하세요.</li>";
     $("#endlessBest").textContent = save.endlessBest || 0;
+    $("#endlessBestT").textContent = fmtTime(save.endlessBestT || 0);
     $("#endlessPlays").textContent = save.endlessPlays || 0;
+    buildEndlessRecs();
     // 빈 회색 상자 대신 실제 게임 픽셀 아트로 쌓은 띠 — 늘어나는 노선을 한눈에
     const art = $("#endlessArt");
     const A = window.RC_ASSETS || {};
@@ -426,6 +544,7 @@ window.RC = window.RC || {};
   function onEnd(result, stars) {
     ended = true;
     playing = false;
+    dropRun();
     G.cancelDrag();
     RC.R.setBlockRect(null);
     // 결과 화면 뒤에 스테이지 소개 카드가 남지 않게
@@ -450,11 +569,18 @@ window.RC = window.RC || {};
     if (mode() === "endless") {
       save.endlessBest = Math.max(save.endlessBest || 0, S.delivered);
       save.endlessPlays = (save.endlessPlays || 0) + 1;
+      save.endlessBestT = Math.max(save.endlessBestT || 0, Math.round(S.time));
+      pushLog("endlessLog", { d: RC.dayKey(), n: S.delivered, t: Math.round(S.time) });
     }
     if (mode() === "daily") {
       const day = curDef.dayKey;
-      save.daily[day] = save.daily[day] || { best: 0, plays: 0 };
-      save.daily[day].best = Math.max(save.daily[day].best || 0, S.delivered);
+      const rec = save.daily[day] = save.daily[day] || { best: 0, plays: 0 };
+      rec.best = Math.max(rec.best || 0, S.delivered);
+      rec.last = Math.round(S.time);
+      if (win) {
+        rec.clear = 1;
+        rec.time = rec.time ? Math.min(rec.time, Math.round(S.time)) : Math.round(S.time);
+      }
     }
     // 누적 기록
     bump("delivered", S.delivered);
@@ -510,8 +636,11 @@ window.RC = window.RC || {};
     } else {
       note = "다시 도전하면 선로를 더 효율적으로 깔 수 있습니다.";
     }
-    if (mode() === "endless") note = "최고 기록 " + (save.endlessBest || 0) + "개 · 다시 도전해 보세요.";
-    if (mode() === "daily") note = "오늘 최고 " + ((save.daily[curDef.dayKey] || {}).best || 0) + "개";
+    if (mode() === "endless") note = "최고 기록 " + (save.endlessBest || 0) + "개 · 최장 " + fmtTime(save.endlessBestT || 0) + " · 다시 도전해 보세요.";
+    if (mode() === "daily") {
+      const rec = save.daily[curDef.dayKey] || {};
+      note = "오늘 최고 " + (rec.best || 0) + "개" + (rec.time ? " · 최단 완주 " + fmtTime(rec.time) : "");
+    }
     if (S.master && mode() === "campaign") note = "특급 별 " + ((save.starsM || {})[curDef.id] || 0) + "/3 · 일반 별과 따로 쌓입니다";
     $("#resultNote").textContent = note;
     const hasNext = mode() === "campaign" && win && curDef.id < RC.STAGES.length - 1;
@@ -883,7 +1012,18 @@ window.RC = window.RC || {};
     $("#btnHelpClose").onclick = () => { if (playing) { S.paused = true; show("scrPause"); } else show("scrTitle"); };
 
     $("#btnStart").onclick = () => { RC.Audio.unlock(); RC.Audio.play("click"); showMap(); };
-    $("#btnContinue").onclick = () => { RC.Audio.unlock(); RC.Audio.play("click"); showMap(); };
+    $("#btnContinue").onclick = () => resumeRun();
+    $("#btnDropRun").onclick = () => {
+      const b = $("#btnDropRun");
+      if (b.classList.contains("arm")) {
+        clearTimeout(dropArmT); b.classList.remove("arm"); b.textContent = "✕";
+        dropRun(); toast("저장된 판을 지웠습니다", "info");
+      } else {
+        b.classList.add("arm"); b.textContent = "확인";
+        clearTimeout(dropArmT);
+        dropArmT = setTimeout(() => { b.classList.remove("arm"); b.textContent = "✕"; }, 3200);
+      }
+    };
     $("#btnMapBack").onclick = () => { show("scrTitle"); updateTitleMeta(); };
     $("#btnMapDaily").onclick = () => openDaily();
     $("#btnMapEndless").onclick = () => openEndless();
@@ -931,6 +1071,10 @@ window.RC = window.RC || {};
     });
     window.addEventListener("resize", () => { classify(); updateHint(); });
     window.addEventListener("orientationchange", () => setTimeout(() => { classify(); updateHint(); }, 220));
+    // 탭을 닫거나 백그라운드로 보내기 직전에 현재 판을 남깁니다
+    const flushRun = () => { if (playing && S.status === "play") saveRun(); };
+    document.addEventListener("visibilitychange", () => { if (document.hidden) flushRun(); });
+    window.addEventListener("pagehide", flushRun);
   }
 
   // ── 루프 ──────────────────────────────────────────────
@@ -938,6 +1082,10 @@ window.RC = window.RC || {};
     const dt = Math.min(0.05, (t - (lastFrame || t)) / 1000);
     lastFrame = t;
     if (playing && S.status === "play" && !S.paused) G.update(dt);
+    if (playing && S.status === "play") {
+      autoT += dt;
+      if (autoT >= 1.6) { autoT = 0; saveRun(); }
+    }
     if (RC.R) RC.R.draw(dt);
     hudT += dt;
     if (playing && hudT > 0.1) { hudT = 0; updateHUD(false); updateHint(); }
@@ -952,7 +1100,8 @@ window.RC = window.RC || {};
       iconSet();
       buildLegend();
       updateTitleMeta();
-      window.RC.UI = { onEnd, toast, startStage, startEndless, startDaily, state: () => G.summary(), showMap };
+      window.RC.UI = { onEnd, toast, startStage, startEndless, startDaily, state: () => G.summary(), showMap,
+        resumeRun, saveRun, readRun, dropRun, updateResume };
       $("#verLabel").textContent = RC.VERSION;
       $("#btnSoundTitle").textContent = RC.Audio.isMuted() ? "소리 꺼짐" : "소리 켜짐";
       classify();

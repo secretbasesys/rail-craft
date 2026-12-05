@@ -17,7 +17,7 @@
   "mode": "endless",
   "dayKey": "",
   "stats": {
-   "rails": 7,
+   "rails": 19,
    "trains": 12,
    "wagons": 3,
    "earned": 33690,
@@ -312,7 +312,7 @@
   "mode": "endless",
   "dayKey": "",
   "stats": {
-   "rails": 7,
+   "rails": 19,
    "trains": 12,
    "wagons": 3,
    "earned": 33509,
@@ -613,7 +613,7 @@
   "mode": "endless",
   "dayKey": "",
   "stats": {
-   "rails": 7,
+   "rails": 19,
    "trains": 12,
    "wagons": 3,
    "earned": 36951,
@@ -917,7 +917,7 @@
   "mode": "endless",
   "dayKey": "",
   "stats": {
-   "rails": 7,
+   "rails": 19,
    "trains": 12,
    "wagons": 3,
    "earned": 36287,
@@ -1221,7 +1221,7 @@
   "mode": "endless",
   "dayKey": "",
   "stats": {
-   "rails": 7,
+   "rails": 19,
    "trains": 12,
    "wagons": 3,
    "earned": 32876,
@@ -1516,7 +1516,7 @@
   "mode": "endless",
   "dayKey": "",
   "stats": {
-   "rails": 6,
+   "rails": 19,
    "trains": 11,
    "wagons": 3,
    "earned": 30786,
@@ -1802,7 +1802,7 @@
   "mode": "endless",
   "dayKey": "",
   "stats": {
-   "rails": 7,
+   "rails": 19,
    "trains": 12,
    "wagons": 3,
    "earned": 33157,
@@ -2103,7 +2103,7 @@
   "mode": "endless",
   "dayKey": "",
   "stats": {
-   "rails": 7,
+   "rails": 19,
    "trains": 12,
    "wagons": 3,
    "earned": 37209,
@@ -2407,7 +2407,7 @@
   "mode": "endless",
   "dayKey": "",
   "stats": {
-   "rails": 6,
+   "rails": 19,
    "trains": 11,
    "wagons": 3,
    "earned": 29257,
@@ -2693,7 +2693,7 @@
   "mode": "endless",
   "dayKey": "",
   "stats": {
-   "rails": 7,
+   "rails": 19,
    "trains": 12,
    "wagons": 3,
    "earned": 31804,

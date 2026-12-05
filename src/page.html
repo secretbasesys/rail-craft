@@ -123,7 +123,17 @@
         <em class="logo-genre">잇고 · 나르고 · 늘린다</em>
       </div>
       <div class="title-btns">
-        <button class="btn brass big" id="btnContinue">이어서 달리기</button>
+        <div class="resume-card hidden" id="resumeCard">
+          <div class="resume-txt">
+            <span class="resume-k">저장된 판 · 이어서 달리기</span>
+            <b id="resumeName">푸른 평원</b>
+            <span id="resumeMeta">화물 3/8 · 남은 1:12</span>
+          </div>
+          <div class="resume-acts">
+            <button class="btn brass" id="btnContinue">이어하기</button>
+            <button class="resume-x" id="btnDropRun" aria-label="저장된 판 지우기">✕</button>
+          </div>
+        </div>
         <button class="btn brass big" id="btnStart">새 여정 시작</button>
         <div class="row2">
           <button class="btn line" id="btnDaily">오늘의 노선</button>
@@ -202,9 +212,12 @@
       <div class="daily-body">
         <div class="daily-mods" id="dailyMods"></div>
         <div class="daily-rec">
-          <div><b id="dailyBest">0</b><span>오늘 최고 운송</span></div>
+          <div><b id="dailyBest">0</b><span>최고 운송</span></div>
+          <div><b id="dailyTime">—</b><span>완주 시간</span></div>
           <div><b id="dailyStages">0</b><span>도전 횟수</span></div>
         </div>
+        <div class="rec-head"><b>날짜별 기록</b><span>운송 · 완주/버틴 시간</span></div>
+        <div class="rec-list" id="dailyRecs"></div>
         <p class="daily-note">매일 자정 새 지도와 조건으로 바뀝니다 · 목표 <b id="dailyGoal">18</b>개 · 3분</p>
         <button class="btn brass big" id="btnDailyStart">오늘의 노선 출발</button>
       </div>
@@ -226,7 +239,13 @@
           <li>3분이 지나면 화물이 넘칠 때 <b>8초에 하나</b>만 잃습니다.</li>
           <li>점수는 <b>운송한 화물 수</b> — 최고 기록에 도전하세요.</li>
         </ul>
-        <div class="daily-rec"><div><b id="endlessBest">0</b><span>최고 운송</span></div><div><b id="endlessPlays">0</b><span>도전 횟수</span></div></div>
+        <div class="daily-rec">
+          <div><b id="endlessBest">0</b><span>최고 운송</span></div>
+          <div><b id="endlessBestT">0:00</b><span>최장 버틴</span></div>
+          <div><b id="endlessPlays">0</b><span>도전 횟수</span></div>
+        </div>
+        <div class="rec-head"><b>최근 기록</b><span>운송 · 버틴 시간</span></div>
+        <div class="rec-list" id="endlessRecs"></div>
         <button class="btn brass big" id="btnEndlessStart">출발</button>
       </div>
     </div>

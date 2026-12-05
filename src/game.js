@@ -628,14 +628,18 @@ window.RC = window.RC || {};
     }
     // 커밋
     const before = stationPairsConnected();
+    // 새로 깔리는 칸 수 — 비트를 채우기 전에 세어야 합니다 (역 칸 제외)
     let newTiles = 0;
+    for (let i = 1; i < d.path.length; i++) {
+      const p = d.path[i], t2 = S.tiles[idx(p.x, p.y)];
+      if (!t2.dirs && t2.st == null) newTiles++;
+    }
     for (let i = 1; i < d.path.length; i++) {
       const a = d.path[i - 1], b = d.path[i];
       const ia = idx(a.x, a.y), ib = idx(b.x, b.y);
       const bit = RC.bitBetween(a.x, a.y, b.x, b.y);
       if (!bit) continue;
       const ta = S.tiles[ia], tb = S.tiles[ib];
-      if (!ta.dirs) newTiles++;
       if (!(ta.dirs & bit)) ta.dirs |= bit;
       if (!(tb.dirs & RC.OPP[bit])) tb.dirs |= RC.OPP[bit];
       if (ta.terr === "water" && !(ta.dirs & bit)) {}
@@ -943,6 +947,101 @@ window.RC = window.RC || {};
     };
   }
 
+  // ── 저장 / 복원 — 새로고침해도 판이 그대로 이어집니다 ─────────
+  const RUN_V = 2;
+  function cargoOut(c) { return [c.kind, c.dest, c.from, Math.round((c.born || 0) * 10) / 10, c.dist || 0]; }
+  function cargoIn(a) { return { kind: a[0], dest: a[1], from: a[2], born: a[3], dist: a[4] }; }
+
+  function snapshot() {
+    if (!S.def || S.status !== "play") return null;
+    const tiles = new Array(S.tiles.length);
+    for (let i = 0; i < S.tiles.length; i++) {
+      const t = S.tiles[i];
+      tiles[i] = [t.dirs | 0, t.pref == null ? 0 : t.pref, t.st == null ? -1 : t.st, t.terr];
+    }
+    return {
+      v: RUN_V, at: Date.now(), mode: S.mode, stageIndex: S.stageIndex, master: !!S.master,
+      seed: S.seed, dayKey: S.dayKey,
+      opts: { rateMul: S.rateMul, payMul: S.payMul, speedMul: S.speedMul, tutorial: !!S.tutorial },
+      state: {
+        money: S.money, delivered: S.delivered, lost: S.lost, time: S.time, limit: S.limit,
+        combo: S.combo, comboT: S.comboT, comboMul: S.comboMul, stats: S.stats,
+        wagonLv: S.wagonLv, capacity: S.capacity, trainCost: S.trainCost, wagonCost: S.wagonCost,
+        cap: S.cap, spawnT: S.spawnT, spawnIdx: S.spawnIdx, elapsed: S.elapsed, startMoney: S.startMoney,
+        lostLimit: S.lostLimit, rush: S.rush, rushT: S.rushT, rushDone: S.rushDone, lastRush: S.lastRush,
+        trainSeq: S.trainSeq, firstPay: S.firstPay || 0, relaxAnnounced: S.relaxAnnounced || 0,
+        capT: S.capT || 0, best: S.best || 0, directed: S.directed, stars: S.stars || 0
+      },
+      tiles: tiles,
+      stations: S.stations.map((s) => [
+        s.type, s.x, s.y, s.name, s.cap, Math.round(s.t * 100) / 100, s.lost || 0,
+        Math.round((s.hot || 0) * 100) / 100, Math.round((s.fullT || 0) * 100) / 100,
+        Math.round((s.cycle || 0) * 100) / 100, s.out.map(cargoOut), s.inbound
+      ]),
+      trains: S.trains.map((t) => [
+        t.id, t.num, t.x, t.y, t.tx, t.ty, t.state, t.wait, (t.path || []).slice(), t.node, t.prog,
+        t.dir, t.facing, t.cargo.map(cargoOut), t.target, t.waitDest == null ? -1 : t.waitDest,
+        t.hold ? 1 : 0, t.alert || 0, t.distance || 0, t.express ? 1 : 0, t.extraCap || 0,
+        t.swT == null ? -1 : t.swT
+      ])
+    };
+  }
+
+  function runDef(snap) {
+    if (snap.mode === "endless") return RC.ENDLESS;
+    if (snap.mode === "daily") return RC.dailyStage(snap.dayKey);
+    const base = RC.STAGES[snap.stageIndex] || RC.STAGES[0];
+    return snap.master ? RC.masterDef(base) : base;
+  }
+  function runOpts(snap) {
+    const o = snap.opts || {};
+    return {
+      mode: snap.mode, stageIndex: snap.stageIndex || 0, seed: snap.seed || 1, master: !!snap.master,
+      rateMul: o.rateMul, payMul: o.payMul, speedMul: o.speedMul, tutorial: false
+    };
+  }
+
+  function restore(snap) {
+    const def = runDef(snap), opts = runOpts(snap);
+    init(def, opts);
+    const st = snap.state || {};
+    (snap.tiles || []).forEach((row, i) => {
+      const t = S.tiles[i];
+      if (!t || !row) return;
+      t.dirs = row[0] | 0; t.pref = row[1] || null; t.st = row[2] < 0 ? null : row[2];
+      if (row[3]) t.terr = row[3];
+    });
+    S.stations = (snap.stations || []).map((a, i) => ({
+      id: i, type: a[0], x: a[1], y: a[2], tile: idx(a[1], a[2]), name: a[3], cap: a[4], t: a[5],
+      out: (a[10] || []).map(cargoIn), bounce: 0, glow: 0, lost: a[6] || 0, hot: a[7] || 0,
+      fullT: a[8] || 0, cycle: a[9] || 0, inbound: Object.assign({}, a[11] || {})
+    }));
+    S.trains = (snap.trains || []).map((a) => ({
+      id: a[0], num: a[1], x: a[2], y: a[3], tx: a[4], ty: a[5], state: a[6], wait: a[7],
+      path: (a[8] || []).slice(), node: a[9] || 0, prog: a[10] || 0, dir: a[11] || [1, 0], facing: a[12] || "e",
+      cargo: (a[13] || []).map(cargoIn), target: a[14] == null ? -1 : a[14], waitDest: a[15] < 0 ? null : a[15],
+      hold: !!a[16], alert: a[17] || 0, distance: a[18] || 0, express: !!a[19], extraCap: a[20] || 0,
+      swT: a[21] < 0 ? null : a[21], smokeT: 0.4, chuffT: 0, loadT: 0, showInfo: 0
+    }));
+    const keys = ["money", "delivered", "lost", "time", "limit", "combo", "comboT", "comboMul",
+      "wagonLv", "capacity", "trainCost", "wagonCost", "cap", "spawnT", "spawnIdx", "elapsed",
+      "startMoney", "lostLimit", "rushT", "rushDone", "trainSeq", "firstPay", "capT", "best"];
+    keys.forEach((k) => { if (typeof st[k] === "number" && isFinite(st[k])) S[k] = st[k]; });
+    S.stats = Object.assign({ rails: 0, trains: 0, wagons: 0, earned: 0, spent: 0, deliveries: 0 }, st.stats || {});
+    S.rush = st.rush || null;
+    S.lastRush = st.lastRush || null;
+    S.relaxAnnounced = st.relaxAnnounced || 0;
+    S.directed = st.directed;
+    S.stars = st.stars || 0;
+    S.status = "play"; S.paused = false; S.speed = 1; S.drag = null;
+    S.selectedStation = -1; S.selectedTrain = -1;
+    S.intro = 0; S.tutorial = false; S.tutorialTo = null; S.tool = "build";
+    // 저장 시점과 같은 난수 흐름에서 다시 출발합니다
+    seedRnd = RC.rngFor(((S.seed ^ (Math.floor(S.elapsed * 10) & 0xffff)) >>> 0) || 1);
+    RC.R.buildStatic(S);
+    return S;
+  }
+
   function summary() {
     return {
       status: S.status, stars: S.stars || 0, delivered: S.delivered, lost: S.lost,
@@ -959,6 +1058,7 @@ window.RC = window.RC || {};
     S, start, init, update, summary, stationInfo, capCost, upgradeStation, cancelDrag, idx, inb, bfs, distMap, neighbors,
     tileAt, startDrag, extendDrag, endDrag, tapTile, buyTrain, buyWagon, setTool, setSpeed, togglePause,
     addStation, connectedStations, stationPairsConnected, trainAt, junctionDirs, dirName, cycleJunction,
+    snapshot, restore, runDef, runOpts,
     upgradeExpress, upgradeTrainWagon, trainInfo, findTrain, trainCap,
     setToast: (fn) => { toastFn = fn; }, setSfx: (fn) => { sfx = fn; },
     get tileList() { return S.tiles; }
