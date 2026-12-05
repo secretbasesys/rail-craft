@@ -37,8 +37,9 @@ async def main():
             if st["delivered"]>=2: break
         ck("delivered", st["delivered"]>=2, st)
         # v1.8 신규 — 열차 카드·도감·특급 토글
-        await pg.evaluate("() => { RC.G.S.money = 2000; }")
-        await pg.evaluate("() => { RC.G.buyTrain(); const t = RC.G.S.trains[0]; RC.G.tapTile(RC.G.idx(t.tx, t.ty)); }")
+        await pg.evaluate("() => { RC.G.S.money = 2000; RC.G.buyTrain(); RC.G.S.paused = true; }")
+        await pg.wait_for_timeout(120)
+        await pg.evaluate("() => { const t = RC.G.S.trains[0]; RC.G.tapTile(RC.G.idx(Math.round(t.x - 0.5), Math.round(t.y - 0.5))); }")
         await pg.wait_for_timeout(300)
         ck("train card", await pg.is_visible("#trainCard"))
         await pg.click("#tcExpress"); await pg.wait_for_timeout(200)
