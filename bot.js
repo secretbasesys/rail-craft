@@ -118,7 +118,7 @@ window.RC.bot = function (opts) {
 
   function agents() {
     const endless = S.mode === "endless";
-    const tmax = endless ? 10 : 6;
+    const tmax = endless ? 14 : 6;
     // 기차·화차 구매
     let guard = 0;
     while (guard++ < 6) {
@@ -150,7 +150,7 @@ window.RC.bot = function (opts) {
   for (let step = 0; step < (opts.steps || 6000); step++) {
     G.update(0.05);
     if (step % 20 === 0) agents();
-    if (step - lastBuild > 160) { lastBuild = step; connectSome(1); }
+    if (step - lastBuild > (S.mode === "endless" ? 100 : 160)) { lastBuild = step; connectSome(1); }
     if (S.status !== "play") break;
   }
   return RC.G.summary();

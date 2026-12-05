@@ -188,18 +188,21 @@ window.RC = window.RC || {};
     const el = $("#stageIntro");
     const kicker = mode() === "endless" ? "ENDLESS" : mode() === "daily" ? "TODAY'S ROUTE" : (S.master ? "MASTER · STAGE " + (curDef.id + 1) : "STAGE " + (curDef.id + 1));
     el.innerHTML = '<span class="si-kicker">' + kicker + "</span><h3>" + curDef.name + "</h3>" +
-      "<p>" + (curDef.goal ? "화물 " + curDef.goal + "개 운송 · " + fmtTime(curDef.time) + " · 별 3까지 적체 0" : "최대 5분 · 적체 12회까지") + "</p>";
+      "<p>" + (curDef.goal ? "화물 " + curDef.goal + "개 운송 · " + fmtTime(curDef.time) + " · 별 3까지 적체 0" : "최대 " + Math.round(curDef.time / 60) + "분 · 적체 " + S.lostLimit + "회까지") + "</p>";
     el.classList.remove("hidden", "hide");
     el.style.display = "";
     requestAnimationFrame(() => {
       const tb = el.getBoundingClientRect();
       const toasts = $("#toasts");
       if (toasts) toasts.style.top = Math.round(tb.bottom + 6) + "px";
+      // 소개 카드 아래에서는 캔버스 라벨(목적지 말풍선·특송 배지·역 이름표)을 그리지 않습니다
+      RC.R.setBlockRect({ l: tb.left - 3, t: tb.top - 3, r: tb.right + 3, b: tb.bottom + 3 });
     });
     clearTimeout(introTimer);
     introTimer = setTimeout(() => {
       el.classList.add("hide");
       const toasts = $("#toasts"); if (toasts) toasts.style.top = "";
+      RC.R.setBlockRect(null);
       setTimeout(() => {
         el.classList.add("hidden");
         if (pendingToast) { const p = pendingToast; pendingToast = null; toast(p.msg, p.kind); }
@@ -210,6 +213,7 @@ window.RC = window.RC || {};
   // ── 화면 ──────────────────────────────────────────────
   function showMap() {
     playing = false;
+    RC.R.setBlockRect(null);
     $("#hud").classList.add("hidden");
     $("#bottomBar").classList.add("hidden");
     $("#stationBoard").classList.add("hidden");
@@ -270,8 +274,8 @@ window.RC = window.RC || {};
       card.innerHTML = '<div class="sc-bg" style="background:' + bg + '"></div>' +
         '<span class="sc-no">' + (i + 1) + " · " + RC.BIOME_NAME[base.biome] + (master ? ' <b class="sc-mtag">특급</b>' : "") + "</span>" +
         "<h3>" + base.name + "</h3><p>" + base.sub + "</p>" +
-        '<p>화물 ' + d.goal + "개 · " + fmtTime(d.time) + " · 예산 " + d.budget + (best ? " · 최고 " + fmtTime(best) : "") + "</p>" +
-        '<p class="sc-star-note">별 3 — 적체 0 · ' + fmtTime(Math.round(d.time * 0.74)) + " 이내" + (master ? " · 별 따로 쌓임" : "") + "</p>" +
+        '<p class="sc-meta"><span>화물 ' + d.goal + "개</span><span>" + fmtTime(d.time) + "</span><span>예산 " + d.budget + "</span>" + (best ? "<span>최고 " + fmtTime(best) + "</span>" : "") + "</p>" +
+        '<p class="sc-star-note"><span>별 3</span><span>적체 0</span><span>' + fmtTime(Math.round(d.time * 0.74)) + " 이내</span>" + (master ? "<span>별 따로 쌓임</span>" : "") + "</p>" +
         '<div class="sc-stars">' + starsOf(st) + "</div>" +
         (unlocked ? '<span class="sc-go">' + (master ? "특급 출발" : "출발") + "</span>" : '<span class="sc-lock">잠김</span>');
       card.onclick = () => {
@@ -317,10 +321,25 @@ window.RC = window.RC || {};
   }
 
   function openEndless() {
+    // 규칙 문구는 RC.ENDLESS 한 표에서 만듭니다 (게임 규칙과 문구가 어긋나지 않게)
+    const ED = RC.ENDLESS;
+    $("#endlessRules").innerHTML =
+      "<li>최대 <b>" + Math.round(ED.time / 60) + "분</b> 동안 화물을 나릅니다. " + ED.spawnEvery + "초마다 새 역이 열립니다.</li>" +
+      "<li>화물이 <b>" + ED.lostLimit + "번</b> 넘치면 배차가 끝납니다. " + ED.capEvery + "초마다 역 한도가 +1 넓어집니다.</li>" +
+      "<li>" + Math.round(ED.relaxAt / 60) + "분이 지나면 화물이 넘칠 때 <b>" + ED.relaxGap + "초에 하나</b>만 잃습니다.</li>" +
+      "<li>점수는 <b>운송한 화물 수</b> — 최고 기록에 도전하세요.</li>";
     $("#endlessBest").textContent = save.endlessBest || 0;
     $("#endlessPlays").textContent = save.endlessPlays || 0;
+    // 빈 회색 상자 대신 실제 게임 픽셀 아트로 쌓은 띠 — 늘어나는 노선을 한눈에
     const art = $("#endlessArt");
-    art.innerHTML = "";
+    const A = window.RC_ASSETS || {};
+    art.innerHTML = '<div class="ea-strip">' +
+      '<img class="ea-st" src="' + (A.st_iron || "") + '" alt="">' +
+      '<img class="ea-loco" src="' + (A.loco_e || "") + '" alt="">' +
+      '<span class="ea-more">＋</span>' +
+      '<img class="ea-st" src="' + (A.st_port || "") + '" alt="">' +
+      '<img class="ea-st" src="' + (A.st_town || "") + '" alt="">' +
+      '</div><span class="ea-chip">역이 계속 열립니다</span>';
     show("scrEndless");
   }
 
@@ -408,6 +427,11 @@ window.RC = window.RC || {};
     ended = true;
     playing = false;
     G.cancelDrag();
+    RC.R.setBlockRect(null);
+    // 결과 화면 뒤에 스테이지 소개 카드가 남지 않게
+    clearTimeout(introTimer);
+    const si = $("#stageIntro");
+    if (si) { si.classList.add("hidden"); }
     const win = result === "won";
     // 한 판 결과 저장
     if (mode() === "campaign" && win) {

@@ -10,6 +10,20 @@ window.RC = window.RC || {};
   let state = null, biome = "plain";
   const particles = [];
   let time = 0;
+  // 스테이지 소개 카드가 떠 있는 동안 그 아래(카드 사각형)에는 캔버스 글자·배지를 그리지 않습니다.
+  // 반쯤 가려진 라벨이 '겹침 버그'로 보이던 문제를 막습니다.
+  let blockRect = null;
+
+  function setBlockRect(r) { blockRect = r || null; }
+  function overlayBlocked() { return !!blockRect; }
+  function inBlock(x, y, w, h) {
+    if (!blockRect) return false;
+    return x < blockRect.r && x + w > blockRect.l && y < blockRect.b && y + h > blockRect.t;
+  }
+  // 검증용 — 이번 프레임에 실제로 그린 라벨의 사각형
+  let dbgLabels = false;
+  function setDebugLabels(v) { dbgLabels = !!v; RC.R.debugLabels = []; }
+  function mark(kind, x, y, w, h) { if (dbgLabels) RC.R.debugLabels.push({ kind, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) }); }
 
   function load(cb) {
     const names = Object.keys(window.RC_ASSETS || {});
@@ -253,6 +267,7 @@ window.RC = window.RC || {};
 
   function draw(dt) {
     if (!ctx || !state) return;
+    if (dbgLabels) RC.R.debugLabels.length = 0;
     time += dt;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = false;
@@ -549,6 +564,8 @@ window.RC = window.RC || {};
     const bobY = Math.sin(time * 5) * 1.5 * sc;
     const px = Math.max(v.ox + 3, Math.min(v.ox + v.mw - pw - 3, cx - pw / 2));
     const py = cy + 30 * sc + bobY;
+    if (inBlock(px - 2 * sc, py - 5 * sc, pw + 4 * sc, ph + 7 * sc)) return;
+    mark("rush", px, py, pw, ph);
     ctx.fillStyle = "rgba(58,42,30,.92)";
     roundRect(px, py, pw, ph, 4 * sc); ctx.fill();
     ctx.strokeStyle = "#ffd25e"; ctx.lineWidth = 1.5 * sc;
@@ -594,6 +611,8 @@ window.RC = window.RC || {};
     const tw = ctx.measureText(label).width + 10 * sc;
     const ly = cy + 16 * sc;
     const lx = Math.max(v.ox + 3, Math.min(v.ox + v.mw - tw - 3, cx - tw / 2));
+    if (inBlock(lx - 2 * sc, ly - 2 * sc, tw + 4 * sc, 32 * sc)) return;
+    mark("station", lx, ly, tw, 13 * Math.max(1, sc * 0.8));
     ctx.fillStyle = "rgba(58,42,30,.86)";
     roundRect(lx, ly, tw, 13 * Math.max(1, sc * 0.8), 3 * sc); ctx.fill();
     ctx.fillStyle = "#fbf3df";
@@ -679,8 +698,9 @@ window.RC = window.RC || {};
         }
       }
     }
-    // 정지/대기 표시
-    if (tr.state === "hold") {
+    // 정지/대기 표시 — 목적지 말풍선이 떠 있으면 말풍선이 '정지 ·'를 이미 쓰고 있으므로 겹치지 않게 생략
+    if (tr.state === "hold" && tr.showInfo <= 0 && !inBlock(cx - 10 * sc, cy - 23 * sc, 20 * sc, 13 * sc)) {
+      mark("hold", cx - 9 * sc, cy - 22 * sc, 18 * sc, 12 * sc);
       ctx.fillStyle = "rgba(58,42,30,.9)";
       roundRect(cx - 9 * sc, cy - 22 * sc, 18 * sc, 12 * sc, 3 * sc); ctx.fill();
       ctx.fillStyle = "#ffd86a"; ctx.font = `bold ${Math.round(9 * sc)}px Galmuri11, sans-serif`;
@@ -688,9 +708,11 @@ window.RC = window.RC || {};
     }
     if (tr.alert > 0) {
       tr.alert -= dt;
+      if (!inBlock(cx + 4 * sc, cy - 22 * sc, 12 * sc, 12 * sc)) {
       ctx.fillStyle = "#c0392b"; ctx.beginPath(); ctx.arc(cx + 10 * sc, cy - 16 * sc, 6 * sc, 0, 7); ctx.fill();
       ctx.fillStyle = "#fff"; ctx.font = `bold ${Math.round(9 * sc)}px Galmuri11`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText("!", cx + 10 * sc, cy - 15.5 * sc);
+      }
     }
     if (tr.smokeT > 0) tr.smokeT -= dt;
     if (tr.showInfo > 0) {
@@ -702,6 +724,8 @@ window.RC = window.RC || {};
         const w = ctx.measureText(txt).width + 12 * sc, hh = 15 * sc;
         const bx = Math.max(view.ox + 3, Math.min(view.ox + view.mw - w - 3, cx - w / 2));
         const by = Math.max(view.oy + 3, cy - 30 * sc - hh);
+        if (inBlock(bx - 2, by - 2, w + 4, hh + 4)) return;
+        mark("bubble", bx, by, w, hh);
         ctx.fillStyle = "rgba(58,42,30,.9)";
         roundRect(bx, by, w, hh, 4 * sc); ctx.fill();
         ctx.fillStyle = "#ffe6a0"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -739,7 +763,9 @@ window.RC = window.RC || {};
       const txt = (drag.cost > state.money ? "예산 초과 · " : "") + drag.cost + " G";
       ctx.font = `bold ${Math.round(12 * Math.max(1, SC()))}px Galmuri11, sans-serif`;
       const w = ctx.measureText(txt).width + 16;
-      const px = Math.min(cssW - w - 8, sx(last.x + 0.5) + 12), py = Math.max(76, sy(last.y + 0.5) - 34);
+      const px = Math.min(cssW - w - 8, sx(last.x + 0.5) + 12), py0 = Math.max(76, sy(last.y + 0.5) - 34);
+      const py = inBlock(px - 2, py0 - 2, w + 4, 26) ? Math.min(cssH - 30, blockRect.b + 4) : py0;
+      mark("cost", px, py, w, 22);
       ctx.fillStyle = drag.cost > state.money ? "#c0392b" : "#3a2a1e";
       roundRect(px, py, w, 22, 5); ctx.fill();
       ctx.fillStyle = "#fff6e2"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
@@ -834,6 +860,7 @@ window.RC = window.RC || {};
     setup, load, draw, resize, layout, buildStatic, invalidate,
     add, spark, smoke, coinBurst, popup, dust, roundRect,
     view: () => view, sx, sy, scale,
+    setBlockRect, overlayBlocked, blockRect: () => blockRect, setDebugLabels,
     party: particles
   };
 })(window.RC);

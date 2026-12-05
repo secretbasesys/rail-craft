@@ -99,7 +99,7 @@ window.RC = window.RC || {};
     S.spawnT = 0; S.spawnIdx = 0; S.elapsed = 0; S.drag = null; S.selectedStation = -1; S.selectedTrain = -1;
     S.dayKey = def.dayKey || ""; S.mods = def.mods || [];
     S.master = !!def.master;
-    S.lostLimit = def.lostLimit || (S.mode === "endless" ? 12 : (S.master ? Math.round(9 + 1.8 * S.stations.length) : 10 + 2 * S.stations.length));
+    S.lostLimit = def.lostLimit || (S.mode === "endless" ? RC.ENDLESS.lostLimit : (S.master ? Math.round(9 + 1.8 * S.stations.length) : 10 + 2 * S.stations.length));
     S.rush = null; S.rushDone = 0; S.lastRush = null; S.trainSeq = 0;
     S.rushT = S.master ? 26 : 34;
     S.intro = 3.2; S.tutorial = opts.tutorial || false;
@@ -167,14 +167,17 @@ window.RC = window.RC || {};
       s.t -= dt * (hot ? 1.25 : 1);
       if (s.hot > 0) s.hot = Math.max(0, s.hot - dt);
       // 가득 찬 역은 잠시 버팁니다 — 6초마다 하나씩 잃습니다 (한꺼번에 쏟아지지 않게)
+      // 무한 배차 3분 이후에는 8초에 하나로 늦춰, 후반에도 배차로 만회할 여지를 남깁니다
+      const overGap = (S.mode === "endless" && S.elapsed >= (S.def.relaxAt || 180)) ? (S.def.relaxGap || 8) : 6;
       if (s.out.length >= s.cap) {
         s.fullT = (s.fullT || 0) + dt;
-        if (s.fullT >= 6) { s.fullT = 0; loseOne(s); }
+        if (s.fullT >= overGap) { s.fullT = 0; loseOne(s); }
         if (s.t <= 0) s.t = (S.def.rate * S.rateMul) || 2;
       } else s.fullT = 0;
       if (s.t <= 0) {
         const warm = S.elapsed < 32 ? 1.8 - 0.8 * Math.min(1, S.elapsed / 32) : 1;
-        s.t = (S.def.rate * S.rateMul * warm) * (S.mode === "endless" ? Math.max(0.85, 1 - S.elapsed / 900) : 1);
+        // 무한 배차 후반 — 역이 늘수록 생산이 조금씩 느려져 마지막 1분을 버틸 여지를 만듭니다
+        s.t = (S.def.rate * S.rateMul * warm) * (S.mode === "endless" ? Math.max(S.def.rateFloor || 0.78, 1 - S.elapsed / 900) : 1);
         s.cycle = s.t;
         produce(s);
       }
@@ -183,15 +186,16 @@ window.RC = window.RC || {};
 
     // 무한 모드 — 역 등장
     if (S.mode === "endless") {
+      const ED = RC.ENDLESS;
       S.spawnT += dt;
       S.capT = (S.capT || 0) + dt;
-      if (S.capT >= 60) {
+      if (S.capT >= (S.def.capEvery || ED.capEvery)) {
         S.capT = 0;
         let n = 0;
-        S.stations.forEach((st) => { if (st.cap < 16) { st.cap++; n++; } });
+        S.stations.forEach((st) => { if (st.cap < (S.def.capMax || ED.capMax)) { st.cap += (S.def.capStep || 1); n++; } });
         if (n) toast("물류 확장 — 역 대기 한도 +1", "info");
       }
-      if (S.spawnT > 28 && S.spawnIdx < (S.def.spawn || []).length) {
+      if (S.spawnT > (S.def.spawnEvery || ED.spawnEvery) && S.spawnIdx < (S.def.spawn || []).length) {
         S.spawnT = 0;
         const sp = S.def.spawn[S.spawnIdx++];
         const st = addStation(sp[0], sp[1], sp[2]);
@@ -200,6 +204,10 @@ window.RC = window.RC || {};
           toast("새 역 — " + st.name + " · " + RC.STATION[sp[2]].name, "good");
           sfx("whistle");
         }
+      }
+      if (!S.relaxAnnounced && S.elapsed >= (S.def.relaxAt || 180)) {
+        S.relaxAnnounced = 1;
+        toast("3분 경과 — 적체 손실이 8초에 하나로 느려집니다", "info");
       }
       if (S.lost >= S.lostLimit) { endGame("lost"); return; }
     }
@@ -329,7 +337,7 @@ window.RC = window.RC || {};
   function updateTrain(tr, dt) {
     if (tr.hold) return;
     if (tr.alert > 0) tr.alert = Math.max(0, tr.alert - dt);
-    if (tr.showInfo > 0) tr.showInfo -= dt;
+    if (tr.showInfo > 0 && !(RC.R.overlayBlocked && RC.R.overlayBlocked())) tr.showInfo -= dt;
     if (tr.state === "idle") {
       // 선로가 없는 역에 남겨진 기차는 가까운 연결역으로 옮겨 갑니다 (차량기지 출발)
       const here = S.tiles[idx(tr.tx, tr.ty)];
@@ -772,7 +780,8 @@ window.RC = window.RC || {};
     sfx("buy"); sfx("whistle");
     toast("기관차 추가 — " + best.name + "에 배치", "good");
     RC.R.popup(best.x + 0.5, best.y - 0.6, "기차 +1", "#bff0a8", 12);
-    S.trainCost = Math.round(S.trainCost * 1.5);
+    // 무한 배차는 역이 계속 늘어 기차 대수가 곧 배차력 — 인상 폭을 완만하게
+    S.trainCost = Math.round(S.trainCost * (S.def.trainGrowth || 1.5));
     return true;
   }
 
@@ -901,7 +910,7 @@ window.RC = window.RC || {};
   function upgradeStation(id) {
     const st = S.stations[id];
     if (!st || S.status !== "play") return false;
-    const capMax = S.mode === "endless" ? 16 : 12;
+    const capMax = S.mode === "endless" ? (S.def.capMax || RC.ENDLESS.capMax) : 12;
     if (st.cap >= capMax) { toast("대기 한도는 " + capMax + "칸까지입니다", "info"); return false; }
     const cost = capCost(st);
     if (S.money < cost) { sfx("error"); toast("골드가 부족합니다 — 한도 확장 " + cost + " G", "bad"); return false; }

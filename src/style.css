@@ -243,6 +243,10 @@ b{font-variant-numeric:tabular-nums;font-weight:700}
 .stage-card h3{position:relative;margin:0;font-size:14px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .stage-card p{position:relative;margin:0;font-size:10px;color:#5e4a34;line-height:1.35;word-break:keep-all}
 .stage-card p.sc-star-note{font-size:9px;color:#8a6a44}
+/* 카드 안 메타 줄 — 항목 단위로만 줄바꿈해 '예산' / '720'처럼 숫자만 떨어지지 않게 */
+.stage-card .sc-meta,.stage-card .sc-star-note{display:flex;flex-wrap:wrap;column-gap:4px;row-gap:0}
+.stage-card .sc-meta span,.stage-card .sc-star-note span{white-space:nowrap}
+.stage-card .sc-meta span+span::before,.stage-card .sc-star-note span+span::before{content:"· ";color:#9c8462}
 .stage-card .sc-stars{position:relative;display:flex;gap:2px;margin-top:auto;padding-top:5px}
 .stage-card .sc-stars img{width:14px;height:14px;filter:grayscale(1);opacity:.35}
 .stage-card .sc-stars img.on{filter:none;opacity:1}
@@ -302,6 +306,13 @@ body.desktop .codex-panel{width:min(94vw,560px)}
 .daily-note{font-size:10px;color:#7a6248;text-align:center;margin:8px 0 12px}
 .endless-body .endless-art{height:90px;border-radius:10px;border:2px solid var(--ink);margin-bottom:10px;
   background:linear-gradient(#bfe4f7 0 55%,#8fce6a 55%);position:relative;overflow:hidden}
+.endless-art .ea-strip{position:absolute;left:0;right:0;bottom:9px;display:flex;align-items:flex-end;justify-content:center;gap:13px}
+.endless-art .ea-strip::after{content:"";position:absolute;left:5%;right:5%;bottom:4px;height:4px;background:#7a5a3a;box-shadow:inset 0 -2px 0 #5c432b;z-index:0}
+.endless-art .ea-strip img{position:relative;z-index:1;image-rendering:pixelated;filter:drop-shadow(0 1px 0 rgba(40,26,12,.3))}
+.endless-art .ea-strip .ea-st{width:34px;height:34px}
+.endless-art .ea-strip .ea-loco{width:46px;height:46px;margin-bottom:3px}
+.endless-art .ea-strip .ea-more{position:relative;z-index:1;font-size:14px;color:#2f5a44;margin-bottom:12px;font-weight:700}
+.endless-art .ea-chip{position:absolute;left:7px;top:6px;font-size:9px;letter-spacing:.3px;color:#2f5a44;background:rgba(255,249,234,.9);border:1px solid #8ab89a;border-radius:6px;padding:1px 6px}
 .rule-list{margin:0 0 8px;padding-left:17px;font-size:11px;line-height:1.55;color:#4c3a28}
 .rule-list b{color:#2f6b4f}
 .help-row{display:flex;gap:9px;margin-bottom:11px;align-items:flex-start}
@@ -411,6 +422,8 @@ body.wide .screen.map{padding-top:calc(6px + var(--safe-top))}
   #hud .chip.gold>span{display:none}
   #hud .hud-btns{gap:3px}
   #hud .hud-btns .ico-btn{width:26px}
-  #hud .hud-sub #hudObjective{max-width:70vw}
+  /* 320px — 목표 줄이 말줄임으로 잘리지 않게 두 줄까지 (팁 문장이 길어집니다) */
+  #hud .hud-sub{white-space:normal}
+  #hud .hud-sub #hudObjective{max-width:70vw;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.32;text-align:left}
   .diff-row .diff-note{display:none}
 }

@@ -3,7 +3,7 @@ window.RC = window.RC || {};
 (function (RC) {
   "use strict";
 
-  RC.VERSION = "v1.8.0";
+  RC.VERSION = "v1.9.0";
   RC.BASE = 32;                      // 아트 타일 원본 크기
   RC.W = 11; RC.H = 9;               // 모든 스테이지 공통 그리드
 
@@ -183,6 +183,8 @@ window.RC = window.RC || {};
   RC.ENDLESS = {
     id: "endless", biome: "plain", name: "무한 배차", sub: "끝없이 늘어나는 역과 화물",
     budget: 700, time: 300, goal: 0, rate: 3.0, trainCost: 180, wagonCost: 160,
+    // 무한 배차 전용 규칙 — 화면·소개 카드·게임이 이 표 하나를 같이 읽습니다
+    lostLimit: 14, spawnEvery: 28, capEvery: 52, capMax: 18, capStep: 1, trainGrowth: 1.35, rateFloor: 0.92, relaxAt: 180, relaxGap: 8,
     map: [
       "...........",
       "...........",
@@ -259,7 +261,7 @@ window.RC = window.RC || {};
     ],
     gimmick: [
       { name: "분기", desc: "선로가 세 갈래 이상 모이는 곳은 탭해 열차가 탈 방향을 정합니다." },
-      { name: "대기 한도", desc: "역마다 화물이 쌓이는 한도. 가득 차면 6초마다 하나를 잃습니다." },
+      { name: "대기 한도", desc: "역마다 화물이 쌓이는 한도. 가득 차면 6초마다 하나를 잃습니다 (무한 배차 3분 뒤에는 8초)." },
       { name: "연속 배달", desc: "4.2초 안에 다시 배달하면 ×1.12씩 오릅니다 (최대 ×2)." },
       { name: "급행 기관차", desc: "열차를 골라 개조하면 속도 +45% · 황금 트림 · 짙은 연기." },
       { name: "특송", desc: "4지역부터 주기적으로 뜹니다. 제한 시간 안에 아이콘 화물을 그 역으로." },
