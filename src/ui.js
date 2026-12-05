@@ -1,0 +1,610 @@
+/* 레일 크래프트 — UI·입력·저장 */
+window.RC = window.RC || {};
+(function (RC) {
+  "use strict";
+  const $ = (q) => document.querySelector(q);
+  const $$ = (q) => Array.prototype.slice.call(document.querySelectorAll(q));
+  const G = RC.G, S = RC.G.S;
+  const SAVE_KEY = "rc_save_v1";
+  let save = { stars: {}, last: 0, endlessBest: 0, endlessPlays: 0, daily: {}, tipSeen: false };
+  let playing = false, curDef = null, curOpts = null;
+  const mode = () => (curOpts && curOpts.mode) || "campaign";
+  let lastFrame = 0, hudT = 0, panelT = 0, hintOn = false, ended = false;
+  const toasts = [];
+  let pointer = { down: false, moved: false, sx: 0, sy: 0, id: null, t: 0 };
+
+  function loadSave() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (raw) save = Object.assign(save, JSON.parse(raw));
+    } catch (e) {}
+  }
+  function writeSave() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {}
+  }
+
+  function iconSet() {
+    $$("img[data-icon]").forEach((im) => {
+      const k = "ui_" + im.getAttribute("data-icon");
+      if (window.RC_ASSETS && window.RC_ASSETS[k]) im.src = window.RC_ASSETS[k];
+    });
+    if (window.RC_ASSETS && window.RC_ASSETS.key_title) $("#titleArt").src = window.RC_ASSETS.key_title;
+  }
+
+  function classify() {
+    const w = window.innerWidth, h = window.innerHeight;
+    document.body.classList.toggle("desktop", w >= 900);
+    document.body.classList.toggle("wide", w > h && h < 560);
+    RC.R.layout();
+  }
+
+  function show(id) {
+    ["scrTitle", "scrMap", "scrPause", "scrDaily", "scrEndless", "scrResult", "scrHelp"].forEach((s) => {
+      $("#" + s).classList.toggle("hidden", s !== id);
+    });
+  }
+  function hideScreens() {
+    ["scrTitle", "scrMap", "scrPause", "scrDaily", "scrEndless", "scrResult", "scrHelp"].forEach((s) => $("#" + s).classList.add("hidden"));
+  }
+
+  function toast(msg, kind) {
+    if (!msg) return;
+    const box = $("#toasts");
+    const el = document.createElement("div");
+    el.className = "toast " + (kind || "");
+    el.textContent = msg;
+    box.appendChild(el);
+    while (box.children.length > 1) box.removeChild(box.firstChild);
+    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 2800);
+  }
+
+  function fmtTime(t) {
+    t = Math.max(0, Math.round(t));
+    return Math.floor(t / 60) + ":" + (t % 60 < 10 ? "0" : "") + (t % 60);
+  }
+
+  function starsOf(n) {
+    return '<img src="' + (window.RC_ASSETS ? RC_ASSETS.ui_star : "") + '" class="' + (n >= 1 ? "on" : "") + '" alt="">' +
+      '<img src="' + (window.RC_ASSETS ? RC_ASSETS.ui_star : "") + '" class="' + (n >= 2 ? "on" : "") + '" alt="">' +
+      '<img src="' + (window.RC_ASSETS ? RC_ASSETS.ui_star : "") + '" class="' + (n >= 3 ? "on" : "") + '" alt="">';
+  }
+
+  // ── 시작 ──────────────────────────────────────────────
+  function startStage(i) {
+    const def = RC.STAGES[i];
+    curDef = def; curOpts = { mode: "campaign", stageIndex: i, seed: 1000 + i * 37, tutorial: (i === 0 && !save.tipSeen) };
+    beginPlay();
+  }
+
+  function startEndless() {
+    curDef = RC.ENDLESS;
+    curOpts = { mode: "endless", stageIndex: 0, seed: (Date.now() % 99991) + 7 };
+    beginPlay();
+  }
+
+  function startDaily() {
+    const day = RC.dayKey();
+    const def = RC.dailyStage(day);
+    curDef = def;
+    curOpts = { mode: "daily", stageIndex: 0, seed: 90000 + (day.replace(/-/g, "") % 7777), rateMul: 1, speedMul: def.speedMul || 1, payMul: def.payMul || 1 };
+    save.daily[day] = save.daily[day] || { best: 0, plays: 0 };
+    save.daily[day].plays++;
+    writeSave();
+    beginPlay();
+  }
+
+  function beginPlay() {
+    ended = false; playing = true;
+    hideScreens();
+    $("#hud").classList.remove("hidden");
+    $("#bottomBar").classList.remove("hidden");
+    $("#stationBoard").classList.remove("hidden");
+    $("#trainStrip").classList.remove("hidden");
+    $("#panel").classList.remove("hidden");
+    $("#hint").classList.add("hidden");
+    $("#stationCard").classList.add("hidden");
+    G.setToast(toast); G.setSfx(RC.Audio.play);
+    G.start(curDef, curOpts);
+    S.speed = 1; S.tool = "build";
+    $("#btnBuild").classList.add("on"); $("#btnRemove").classList.remove("on");
+    RC.R.buildStatic(S);
+    classify();
+    RC.Audio.unlock();
+    buildLegend();
+    S.selectedStation = -1;
+    hintOn = !!(curOpts.tutorial && curDef.id === 0);
+    if (hintOn) {
+      const f = S.stations[0], t = S.stations[1];
+      if (f && t) {
+        S.tutorial = true;
+        S.tutorialTo = { x: t.x, y: t.y };
+      }
+    }
+    RC.Audio.setMood(curDef.biome === "snow" ? "snow" : (curDef.id >= 5 ? "busy" : "day"));
+    boardSig = ""; panelSig = ""; tsSig = "";
+    updateHUD(true);
+    updateHint();
+    if (!(curOpts.tutorial && curDef.id === 0)) toast(curDef.tip || curDef.sub, "info");
+  }
+
+  // ── 화면 ──────────────────────────────────────────────
+  function showMap() {
+    playing = false;
+    $("#hud").classList.add("hidden");
+    $("#bottomBar").classList.add("hidden");
+    $("#stationBoard").classList.add("hidden");
+    $("#trainStrip").classList.add("hidden");
+    $("#panel").classList.add("hidden");
+    $("#hint").classList.add("hidden");
+    buildStageGrid();
+    show("scrMap");
+    updateTitleMeta();
+  }
+
+  function updateTitleMeta() {
+    const cleared = Object.keys(save.stars).filter((k) => save.stars[k] > 0).length;
+    const st = Object.keys(save.stars).reduce((a, k) => a + (save.stars[k] || 0), 0);
+    $("#metaStages").textContent = cleared;
+    $("#metaStars").textContent = st;
+    $("#metaBest").textContent = save.endlessBest || 0;
+    $("#btnContinue").classList.toggle("hidden", !cleared);
+  }
+
+  function buildStageGrid() {
+    const g = $("#stageGrid");
+    g.innerHTML = "";
+    RC.STAGES.forEach((d, i) => {
+      const unlocked = i === 0 || (save.stars[i - 1] || 0) >= 1;
+      const st = save.stars[i] || 0;
+      const card = document.createElement("button");
+      card.className = "stage-card" + (unlocked ? "" : " locked");
+      card.dataset.stage = i;
+      const bg = {
+        plain: "linear-gradient(135deg,#cdeeb2,#98d47a)", river: "linear-gradient(135deg,#c9e8f8,#8cc7e6)",
+        coal: "linear-gradient(135deg,#d9d2c2,#a9a394)", iron: "linear-gradient(135deg,#f3d2b6,#dba57e)",
+        port: "linear-gradient(135deg,#cfeaf0,#9bcfdc)", canyon: "linear-gradient(135deg,#f5e0b0,#dcb87a)",
+        snow: "linear-gradient(135deg,#f2f7fd,#c9dcec)", metro: "linear-gradient(135deg,#e7dcf7,#bdb2e0)"
+      }[d.biome];
+      card.innerHTML = '<div class="sc-bg" style="background:' + bg + '"></div>' +
+        '<span class="sc-no">' + (i + 1) + " · " + RC.BIOME_NAME[d.biome] + "</span>" +
+        "<h3>" + d.name + "</h3><p>" + d.sub + "</p>" +
+        '<p>화물 ' + d.goal + "개 · " + fmtTime(d.time) + "</p>" +
+        '<div class="sc-stars">' + starsOf(st) + "</div>" +
+        (unlocked ? '<span class="sc-go">출발</span>' : '<span class="sc-lock">🔒</span>');
+      card.onclick = () => {
+        RC.Audio.unlock(); RC.Audio.play("click");
+        if (!unlocked) { toast("이전 지역을 완주하면 열립니다", "info"); return; }
+        startStage(i);
+      };
+      g.appendChild(card);
+    });
+    $("#mapStars").textContent = Object.keys(save.stars).reduce((a, k) => a + (save.stars[k] || 0), 0);
+  }
+
+  function openSheet(id) { show(id); }
+  function openPause() {
+    if (!playing) return;
+    S.paused = true;
+    $("#pauseSub").textContent = curDef.name + " · 화물 " + S.delivered + "/" + (curDef.goal || "∞") + " · " + fmtTime(Math.max(0, S.limit - S.time)) + " 남음";
+    $("#btnPauseSound").textContent = RC.Audio.isMuted() ? "소리 꺼짐" : "소리 켜짐";
+    $("#btnPauseMusic").textContent = RC.Audio.isMusic() ? "음악 켜짐" : "음악 꺼짐";
+    openSheet("scrPause");
+  }
+  function closePause() {
+    show("");
+    $("#scrPause").classList.add("hidden");
+    S.paused = false;
+  }
+
+  function openDaily() {
+    const day = RC.dayKey(), def = RC.dailyStage(day);
+    const rec = save.daily[day] || { best: 0, plays: 0 };
+    $("#dailyDate").textContent = day + " · 오늘만 열리는 노선";
+    $("#dailyGoal").textContent = def.goal;
+    const box = $("#dailyMods"); box.innerHTML = "";
+    def.mods.forEach((m) => {
+      const el = document.createElement("div"); el.className = "dmod";
+      el.innerHTML = "<b>" + m.name + "</b><span>" + m.desc + "</span>";
+      box.appendChild(el);
+    });
+    $("#dailyBest").textContent = rec.best || 0;
+    $("#dailyStages").textContent = rec.plays || 0;
+    show("scrDaily");
+  }
+
+  function openEndless() {
+    $("#endlessBest").textContent = save.endlessBest || 0;
+    $("#endlessPlays").textContent = save.endlessPlays || 0;
+    const art = $("#endlessArt");
+    art.innerHTML = "";
+    show("scrEndless");
+  }
+
+  function openHelp() { show("scrHelp"); }
+
+  // ── 결과 ──────────────────────────────────────────────
+  function onEnd(result, stars) {
+    ended = true;
+    playing = false;
+    try { updateHUD(true); } catch (e) {}
+    const win = result === "won";
+    if (mode() === "campaign" && win) {
+      save.stars[curDef.id] = Math.max(save.stars[curDef.id] || 0, stars);
+      save.last = Math.min(RC.STAGES.length - 1, curDef.id + 1);
+      writeSave();
+    }
+    if (mode() === "endless") {
+      save.endlessBest = Math.max(save.endlessBest || 0, S.delivered);
+      save.endlessPlays = (save.endlessPlays || 0) + 1;
+      writeSave();
+    }
+    if (mode() === "daily") {
+      const day = curDef.dayKey;
+      save.daily[day] = save.daily[day] || { best: 0, plays: 0 };
+      save.daily[day].best = Math.max(save.daily[day].best || 0, S.delivered);
+      writeSave();
+    }
+    setTimeout(() => {
+      showResult(win, stars);
+    }, win ? 900 : 700);
+  }
+
+  function showResult(win, stars) {
+    $("#resultKicker").textContent = mode() === "endless" ? (win ? "DISPATCH COMPLETE" : "DISPATCH OVER")
+      : mode() === "daily" ? "TODAY'S ROUTE" : (win ? "STAGE CLEAR" : "TIME UP");
+    let title = win ? curDef.name + " 완주" : curDef.name + " · 시간 초과";
+    if (mode() === "endless") title = win ? "배차 종료" : "배차 종료 — 적체 " + S.lost + "회";
+    if (mode() === "daily") title = "오늘의 노선 · " + S.delivered + "개 운송";
+    $("#resultTitle").textContent = title;
+    const starN = win ? stars : 0;
+    $("#resultStars").innerHTML = starsOf(starN).replace(/<img/g, '<img');
+    $$("#resultStars img").forEach((im, i) => { im.classList.toggle("on", i < starN); });
+    $("#rDelivered").textContent = S.delivered;
+    $("#rLost").textContent = S.lost;
+    $("#rTime").textContent = fmtTime(S.time);
+    $("#rGold").textContent = Math.round(S.stats.earned);
+    let note = "";
+    if (win) {
+      if (stars < 3) {
+        const missing = [];
+        if (S.lost > 0) missing.push("적체 0회");
+        if (S.time > S.limit * 0.74) missing.push("제한 시간 74% 안에 완주");
+        note = "별 3개까지 — " + missing.join(" · ");
+      } else note = "완벽한 배차입니다 — 별 3개를 모두 모았습니다.";
+    } else {
+      note = "다시 도전하면 선로를 더 효율적으로 깔 수 있습니다.";
+    }
+    if (mode() === "endless") note = "최고 기록 " + (save.endlessBest || 0) + "개 · 다시 도전해 보세요.";
+    if (mode() === "daily") note = "오늘 최고 " + ((save.daily[curDef.dayKey] || {}).best || 0) + "개";
+    $("#resultNote").textContent = note;
+    const hasNext = mode() === "campaign" && win && curDef.id < RC.STAGES.length - 1;
+    const otherMode = mode() !== "campaign";
+    $("#btnNext").classList.toggle("hidden", !(hasNext || otherMode));
+    $("#btnNext").textContent = hasNext ? "다음 지역" : "다시 도전";
+    $("#btnNext").onclick = () => {
+      if (hasNext) startStage(curDef.id + 1);
+      else if (otherMode) beginPlay();
+      else showMap();
+    };
+    $("#btnRetry").classList.toggle("hidden", !(mode() === "campaign"));
+    $("#btnResultMap").classList.toggle("hidden", otherMode);
+    show("scrResult");
+    if (win) RC.Audio.play("star");
+  }
+
+  // ── HUD ───────────────────────────────────────────────
+  let lastHud = {};
+  function setText(id, val) { if (lastHud[id] !== val) { lastHud[id] = val; const el = $("#" + id); if (el) el.textContent = val; } }
+
+  function updateHUD(force) {
+    const st = G.summary();
+    setText("hudGold", String(Math.round(st.money)));
+    setText("hudDelivered", String(st.delivered));
+    setText("hudGoal", st.goal ? "/" + st.goal : "");
+    setText("hudTime", fmtTime(st.left));
+    $("#hudTime").parentNode.classList.toggle("low", st.left <= 20 && st.status === "play");
+    setText("speedLbl", S.paused ? "Ⅱ" : S.speed === 2 ? "2×" : "1×");
+    const combo = $("#hudCombo");
+    if (S.comboMul > 1.001) {
+      combo.classList.remove("hidden");
+      setText("hudCombo", "×" + (Math.round(S.comboMul * 100) / 100) + " · " + S.combo + "연속");
+    } else combo.classList.add("hidden");
+    $("#hudLost").classList.toggle("hidden", st.lost === 0);
+    if (st.lost) $("#hudLost").innerHTML = '적체 <b>' + st.lost + "</b>/" + (st.lostLimit || 12);
+    let obj = "";
+    if (S.tutorial) obj = "농장에서 마을로 드래그해 선로를 그으세요";
+    else if (S.selectedStation >= 0) {
+      const info = G.stationInfo(S.selectedStation);
+      if (info) obj = info.name + " — 대기 " + info.out + "/" + info.cap;
+    }
+    if (!obj) {
+      if (S.status !== "play") obj = "배차 종료";
+      else if (S.lost > 0 && S.lost >= 3) obj = "적체 " + S.lost + "/" + (S.lostLimit || 12) + " — 한도를 넘으면 배차 중단";
+      else if (S.combo >= 3) obj = "연속 배달 ×" + (Math.round(S.comboMul * 100) / 100);
+      else if (S.money < S.trainCost) obj = "화물을 나르면 골드가 쌓입니다";
+      else obj = curDef.tip || "선로를 이어 화물을 나르세요";
+    }
+    setText("hudObjective", obj);
+    $("#btnTrain").classList.toggle("dim", st.money < S.trainCost);
+    $("#btnWagon").classList.toggle("dim", st.money < S.wagonCost || S.wagonLv >= 3);
+    setText("trainCost", String(S.trainCost));
+    setText("wagonCost", String(S.wagonCost));
+    updateStationBoard();
+    updateTrainStrip();
+    // 데스크톱 패널
+    if (document.body.classList.contains("desktop") && !$("#panel").classList.contains("hidden")) {
+      setText("panelStage", curDef.name);
+      setText("panelGoal", (curDef.goal ? "화물 " + curDef.goal + "개 운송" : "최대한 많이") + " · " + fmtTime(st.left));
+      setText("panelGold", String(Math.round(st.money)));
+      setText("panelTrains", String(st.trains));
+      setText("panelCap", String(st.capacity));
+      setText("pTrainCost", S.trainCost + " G");
+      setText("pWagonCost", S.wagonCost + " G");
+      updatePanel();
+      updateStationCard();
+    }
+  }
+
+  let boardSig = "";
+  function updateStationBoard() {
+    if (document.body.classList.contains("desktop")) return;
+    const box = $("#sbList");
+    if (!box) return;
+    let sig = S.stations.map((s) => s.id + ":" + s.out.length + ":" + (S.selectedStation === s.id ? 1 : 0)).join("|");
+    if (sig === boardSig) return;
+    boardSig = sig;
+    box.innerHTML = "";
+    S.stations.forEach((s) => {
+      const el = document.createElement("button");
+      const full = s.out.length >= s.cap, near = s.out.length >= s.cap - 1;
+      el.className = "sb-chip" + (S.selectedStation === s.id ? " sel" : "") + (full ? " warn" : "");
+      const needs = RC.STATION[s.type].needs.map((k) => '<img src="' + RC_ASSETS["cargo_" + k] + '" alt="">').join("");
+      const pct = Math.round((s.out.length / s.cap) * 100);
+      el.innerHTML = '<div class="nm">' + s.name + '</div><div class="row">' + RC.STATION[s.type].name + needs +
+        '<b class="cnt">' + s.out.length + "/" + s.cap + '</b></div><div class="bar"><i style="width:' + pct + '%"></i></div>';
+      el.onclick = () => {
+        S.selectedStation = S.selectedStation === s.id ? -1 : s.id;
+        RC.Audio.play("click");
+        boardSig = ""; panelSig = ""; tsSig = ""; updateHUD(true);
+      };
+      box.appendChild(el);
+    });
+  }
+
+  let tsSig = "";
+  function updateTrainStrip() {
+    if (document.body.classList.contains("desktop")) return;
+    const box = $("#tsList");
+    if (!box) return;
+    let sig = S.trains.length + "#" + S.trains.map((t) => t.state + ":" + t.cargo.length + ":" + (t.hold ? 1 : 0)).join(",");
+    if (sig === tsSig) return;
+    tsSig = sig;
+    box.innerHTML = "";
+    S.trains.forEach((tr, i) => {
+      const el = document.createElement("div");
+      el.className = "ts-chip" + (tr.hold ? " hold" : "");
+      let label = "대기";
+      if (tr.state === "move") label = "운송 중";
+      else if (tr.state === "haul") label = "빈차 이동";
+      else if (tr.state === "load" || tr.state === "deliver") label = "상하차";
+      else if (tr.hold) label = "정지";
+      const cargo = tr.cargo.map((c) => '<img class="c" src="' + RC_ASSETS["cargo_" + c.kind] + '" alt="">').join("");
+      el.innerHTML = '<img class="t" src="' + RC_ASSETS["ui_train"] + '" alt=""><b>' + (i + 1) + '</b>' + label + cargo;
+      box.appendChild(el);
+    });
+    if (!S.trains.length) box.innerHTML = '<div class="ts-chip">기차 없음 — 기차를 추가하세요</div>';
+  }
+
+  let panelSig = "";
+  function updatePanel() {
+    const box = $("#panelStations");
+    let sig = S.stations.map((s) => s.id + ":" + s.out.length + ":" + (S.selectedStation === s.id ? 1 : 0)).join("|") + "#" + Math.round(S.money);
+    if (sig === panelSig) return;
+    panelSig = sig;
+    box.innerHTML = "";
+    S.stations.forEach((s) => {
+      const el = document.createElement("button");
+      el.className = "pst" + (S.selectedStation === s.id ? " sel" : "");
+      const needs = RC.STATION[s.type].needs.map((k) => '<img src="' + RC_ASSETS["cargo_" + k] + '" alt="">').join("");
+      el.innerHTML = '<div><div class="nm">' + s.name + '</div><div class="tp">' + RC.STATION[s.type].name + "</div></div>" +
+        '<div class="needs">' + needs + '</div><div class="cnt' + (s.out.length >= s.cap ? " full" : "") + '">' + s.out.length + "/" + s.cap + "</div>";
+      el.onclick = () => {
+        S.selectedStation = S.selectedStation === s.id ? -1 : s.id;
+        S.selectedTrain = -1;
+        RC.Audio.play("click");
+        panelSig = ""; updateHUD(true);
+      };
+      box.appendChild(el);
+    });
+  }
+
+  function updateStationCard() {
+    const card = $("#stationCard");
+    if (S.selectedStation < 0) { card.classList.add("hidden"); return; }
+    const info = G.stationInfo(S.selectedStation);
+    if (!info) { card.classList.add("hidden"); return; }
+    card.classList.remove("hidden");
+    $("#scName").textContent = info.name;
+    $("#scType").textContent = info.typeName;
+    const needs = info.needs.map((k) => '<span class="need"><img class="ci" src="' + RC_ASSETS["cargo_" + k] + '">' + RC.CARGO[k].name + "</span>").join("");
+    const makes = '<span class="need"><img class="ci" src="' + RC_ASSETS["cargo_" + info.makes] + '">' + RC.CARGO[info.makes].name + " 생산</span>";
+    const dests = info.dests.map((d) => d.name + " " + d.n).join(" · ");
+    $("#scRow").innerHTML = makes + needs + '<span style="font-size:10px;color:#7a6248">대기 ' + info.out + "/" + info.cap + (dests ? " · " + dests : "") + "</span>";
+  }
+
+  function updateHint() {
+    const h = $("#hint");
+    if (!hintOn || !S.tutorial) { h.classList.add("hidden"); return; }
+    const f = S.stations[0], to = S.tutorialTo;
+    if (!f || !to) { h.classList.add("hidden"); return; }
+    const v = RC.R.view();
+    const x = v.ox + (f.x + 0.5) * v.z, y = v.oy + (f.y + 0.5) * v.z;
+    h.classList.remove("hidden");
+    const hand = h.querySelector(".hint-hand");
+    hand.style.left = (x - 17) + "px"; hand.style.top = (y - 17) + "px";
+    const tip = $("#hintTip");
+    const tw = tip.offsetWidth || 160;
+    const tx = Math.max(tw / 2 + 6, Math.min(window.innerWidth - tw / 2 - 6, x));
+    tip.style.left = tx + "px"; tip.style.top = (y - 34) + "px";
+  }
+
+  function buildLegend() {
+    const box = $("#panelLegend");
+    if (!box) return;
+    box.innerHTML = RC.CARGO_KEYS.map((k) => '<span><img src="' + RC_ASSETS["cargo_" + k] + '">' + RC.CARGO[k].name + "</span>").join("");
+  }
+
+  // ── 입력 ──────────────────────────────────────────────
+  function evPos(e) {
+    const r = $("#cv").getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  function onDown(e) {
+    if (!playing || S.status !== "play" || S.paused) return;
+    if (e.button != null && e.button !== 0 && e.button !== -1 && e.pointerType === "mouse") return;
+    RC.Audio.unlock();
+    const p = evPos(e);
+    pointer = { down: true, moved: false, sx: p.x, sy: p.y, id: e.pointerId, t: performance.now() };
+    const i = G.tileAt(p.x, p.y);
+    if (i < 0) return;
+    try { $("#cv").setPointerCapture(e.pointerId); } catch (err) {}
+    if (G.startDrag(i)) {
+      if (S.tool === "remove") S.drag.remove = true;
+    } else {
+      pointer.tap = i;
+    }
+    RC.R.draw(0);
+  }
+
+  function onMove(e) {
+    if (!playing) return;
+    const p = evPos(e);
+    if (pointer.down) {
+      if (Math.abs(p.x - pointer.sx) + Math.abs(p.y - pointer.sy) > 7) pointer.moved = true;
+      const i = G.tileAt(p.x, p.y);
+      if (i >= 0 && S.drag) { G.extendDrag(i); }
+    }
+    const v = RC.R.view();
+    pointer.hx = (p.x - v.ox) / v.z; pointer.hy = (p.y - v.oy) / v.z;
+  }
+
+  function onUp(e) {
+    if (!playing) return;
+    const p = evPos(e);
+    if (S.drag) {
+      const built = G.endDrag();
+      if (built && hintOn && S.drag === null && !S.tutorial) {
+        hintOn = false;
+      }
+      if (built && curOpts.tutorial) { save.tipSeen = true; writeSave(); S.tutorial = false; hintOn = false; }
+      if (!built && !pointer.moved && pointer.tap != null) G.tapTile(pointer.tap);
+    } else if (!pointer.moved) {
+      const i = G.tileAt(p.x, p.y);
+      if (i >= 0) G.tapTile(i);
+    }
+    pointer.down = false;
+    updateHUD(true);
+  }
+
+  function wire() {
+    const cv = $("#cv");
+    cv.addEventListener("pointerdown", onDown);
+    cv.addEventListener("pointermove", onMove);
+    cv.addEventListener("pointerup", onUp);
+    cv.addEventListener("pointercancel", () => { pointer.down = false; S.drag = null; });
+    cv.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    $("#btnBuild").onclick = () => { G.setTool("build"); $("#btnBuild").classList.add("on"); $("#btnRemove").classList.remove("on"); RC.Audio.play("click"); };
+    $("#btnRemove").onclick = () => { G.setTool("remove"); $("#btnRemove").classList.add("on"); $("#btnBuild").classList.remove("on"); RC.Audio.play("click"); toast("철거할 선로를 탭하거나 드래그하세요", "info"); };
+    $("#btnTrain").onclick = () => { G.buyTrain(); updateHUD(true); };
+    $("#btnWagon").onclick = () => { G.buyWagon(); updateHUD(true); };
+    $("#pBtnTrain").onclick = () => { G.buyTrain(); updateHUD(true); };
+    $("#pBtnWagon").onclick = () => { G.buyWagon(); updateHUD(true); };
+    $("#scClose").onclick = () => { S.selectedStation = -1; $("#stationCard").classList.add("hidden"); };
+    $("#btnPauseTop").onclick = () => { RC.Audio.play("click"); openPause(); };
+    $("#btnMenu").onclick = () => { RC.Audio.play("click"); openPause(); };
+    $("#btnSpeed").onclick = () => {
+      S.speed = S.speed === 1 ? 2 : 1; S.paused = false; RC.Audio.play("click"); updateHUD(true);
+    };
+    $("#btnPauseClose").onclick = closePause;
+    $("#btnResume").onclick = closePause;
+    $("#btnRestart").onclick = () => { closePause(); beginPlay(); };
+    $("#btnToMap").onclick = () => { S.paused = false; showMap(); };
+    $("#btnPauseSound").onclick = () => { RC.Audio.setMuted(!RC.Audio.isMuted()); $("#btnPauseSound").textContent = RC.Audio.isMuted() ? "소리 꺼짐" : "소리 켜짐"; };
+    $("#btnPauseMusic").onclick = () => { RC.Audio.setMusic(!RC.Audio.isMusic()); $("#btnPauseMusic").textContent = RC.Audio.isMusic() ? "음악 켜짐" : "음악 꺼짐"; };
+    $("#btnPauseHelp").onclick = () => openHelp();
+    $("#btnHelpClose").onclick = () => { if (playing) { S.paused = true; show("scrPause"); } else show("scrTitle"); };
+
+    $("#btnStart").onclick = () => { RC.Audio.unlock(); RC.Audio.play("click"); showMap(); };
+    $("#btnContinue").onclick = () => { RC.Audio.unlock(); RC.Audio.play("click"); showMap(); };
+    $("#btnMapBack").onclick = () => { show("scrTitle"); updateTitleMeta(); };
+    $("#btnMapDaily").onclick = () => openDaily();
+    $("#btnMapEndless").onclick = () => openEndless();
+    $("#btnMapHelp").onclick = () => openHelp();
+    $("#btnDailyClose").onclick = () => showMap();
+    $("#btnDailyStart").onclick = () => { RC.Audio.unlock(); startDaily(); };
+    $("#btnEndlessClose").onclick = () => showMap();
+    $("#btnEndlessStart").onclick = () => { RC.Audio.unlock(); startEndless(); };
+    $("#btnDaily").onclick = () => openDaily();
+    $("#btnEndless").onclick = () => openEndless();
+    $("#btnRetry").onclick = () => { hideScreens(); beginPlay(); };
+    $("#btnResultMap").onclick = () => showMap();
+    $("#btnSoundTitle").onclick = () => {
+      RC.Audio.unlock(); RC.Audio.setMuted(!RC.Audio.isMuted());
+      $("#btnSoundTitle").textContent = RC.Audio.isMuted() ? "소리 꺼짐" : "소리 켜짐";
+    };
+    $("#pBtnHelp").onclick = () => openHelp();
+
+    window.addEventListener("keydown", (e) => {
+      if (!playing) return;
+      if (e.code === "Space") { e.preventDefault(); G.togglePause(); updateHUD(true); }
+      if (e.key === "1") { S.speed = 1; S.paused = false; }
+      if (e.key === "2") { S.speed = 2; S.paused = false; }
+      if (e.key === "b" || e.key === "B") $("#btnBuild").click();
+      if (e.key === "x" || e.key === "X") $("#btnRemove").click();
+      if (e.key === "Escape") {
+        if (!$("#scrPause").classList.contains("hidden")) closePause();
+        else if (!$("#scrHelp").classList.contains("hidden")) { S.paused = true; show("scrPause"); }
+        else if (!$("#scrResult").classList.contains("hidden")) showMap();
+        else openPause();
+      }
+      if (e.key === "r" || e.key === "R") beginPlay();
+    });
+    window.addEventListener("resize", () => { classify(); updateHint(); });
+    window.addEventListener("orientationchange", () => setTimeout(() => { classify(); updateHint(); }, 220));
+  }
+
+  // ── 루프 ──────────────────────────────────────────────
+  function frame(t) {
+    const dt = Math.min(0.05, (t - (lastFrame || t)) / 1000);
+    lastFrame = t;
+    if (playing && S.status === "play" && !S.paused) G.update(dt);
+    if (RC.R) RC.R.draw(dt);
+    hudT += dt;
+    if (playing && hudT > 0.1) { hudT = 0; updateHUD(false); updateHint(); }
+    requestAnimationFrame(frame);
+  }
+
+  function boot() {
+    loadSave();
+    iconSet();
+    RC.R.load(() => {
+      RC.R.setup($("#cv"));
+      iconSet();
+      buildLegend();
+      updateTitleMeta();
+      window.RC.UI = { onEnd, toast, startStage, startEndless, startDaily, state: () => G.summary(), showMap };
+      $("#verLabel").textContent = RC.VERSION;
+      $("#btnSoundTitle").textContent = RC.Audio.isMuted() ? "소리 꺼짐" : "소리 켜짐";
+      classify();
+      wire();
+      show("");
+      $("#scrTitle").classList.remove("hidden");
+      requestAnimationFrame(frame);
+    });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})(window.RC);

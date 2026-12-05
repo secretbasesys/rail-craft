@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f3ead2">
+<title>레일 크래프트 · RAIL CRAFT</title>
+<meta name="description" content="밝은 낮의 16비트 픽셀 철도 퍼즐 — 선로를 그어 역과 역을 잇고, 증기기관차로 화물을 나르세요. 8개 지역 캠페인 · 무한 배차 · 오늘의 노선.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23f3ead2'/%3E%3Crect x='4' y='18' width='24' height='4' fill='%237a5636'/%3E%3Crect x='8' y='12' width='12' height='6' rx='1' fill='%23c8463a'/%3E%3Crect x='18' y='9' width='5' height='9' fill='%233a2a1e'/%3E%3Ccircle cx='10' cy='23' r='2.4' fill='%233a2a1e'/%3E%3Ccircle cx='22' cy='23' r='2.4' fill='%233a2a1e'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="cv" aria-label="레일 크래프트 지도"></canvas>
+
+  <!-- 상단 HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-row">
+      <div class="chip gold"><img class="ci" data-icon="coin" alt=""><b id="hudGold">0</b><span>G</span></div>
+      <div class="chip goal"><img class="ci" data-icon="wagon" alt=""><b id="hudDelivered">0</b><span id="hudGoal">/8</span></div>
+      <div class="chip time"><img class="ci" data-icon="clock" alt=""><b id="hudTime">2:30</b></div>
+      <div class="hud-btns">
+        <button class="ico-btn" id="btnPauseTop" aria-label="일시정지"><img class="ci" data-icon="pause" alt=""></button>
+        <button class="ico-btn speed" id="btnSpeed" aria-label="속도"><b id="speedLbl">1×</b></button>
+        <button class="ico-btn" id="btnMenu" aria-label="메뉴"><img class="ci" data-icon="gear" alt=""></button>
+      </div>
+    </div>
+    <div class="hud-sub">
+      <span id="hudObjective">선로를 그어 화물을 나르세요</span>
+      <span id="hudCombo" class="combo hidden">×1.2 · 3연속</span>
+      <span id="hudLost" class="lost-chip hidden">적체 <b>0</b></span>
+    </div>
+  </div>
+
+  <div id="toasts"></div>
+
+  <!-- 데스크톱 배차판 -->
+  <aside id="panel" class="hidden">
+    <div class="panel-head">
+      <span class="panel-kicker">RAIL CRAFT</span>
+      <h2 id="panelStage">푸른 평원</h2>
+      <p id="panelGoal">화물 8개 운송 · 2:30</p>
+    </div>
+    <div class="panel-money">
+      <div class="chip gold big"><img class="ci" data-icon="coin" alt=""><b id="panelGold">0</b><span>G</span></div>
+      <div class="panel-train"><img class="ci" data-icon="train" alt=""><b id="panelTrains">1</b>대 · 화물 <b id="panelCap">2</b>개</div>
+    </div>
+    <div class="panel-title">역 · 대기 화물</div>
+    <div id="panelStations" class="panel-stations"></div>
+    <div class="panel-title">배차</div>
+    <div class="panel-actions">
+      <button class="pbtn" id="pBtnTrain"><img class="ci" data-icon="train" alt=""><span>기관차 추가</span><b id="pTrainCost">150 G</b></button>
+      <button class="pbtn" id="pBtnWagon"><img class="ci" data-icon="wagon" alt=""><span>화차 추가</span><b id="pWagonCost">140 G</b></button>
+    </div>
+    <div class="panel-legend" id="panelLegend"></div>
+    <button class="panel-help" id="pBtnHelp">조작법 · 규칙</button>
+  </aside>
+
+  <!-- 모바일 역 상황판 -->
+  <div id="stationBoard" class="hidden">
+    <div class="sb-label">역 상황</div>
+    <div class="sb-scroll" id="sbList"></div>
+  </div>
+  <div id="trainStrip" class="hidden"><span class="ts-label">기차</span><div class="ts-list" id="tsList"></div></div>
+
+  <!-- 하단 조작 -->
+  <div id="bottomBar" class="hidden">
+    <div class="tools">
+      <button class="tool on" id="btnBuild"><img class="ci" data-icon="hammer" alt=""><b>선로</b></button>
+      <button class="tool" id="btnRemove"><img class="ci" data-icon="trash" alt=""><b>철거</b></button>
+    </div>
+    <div class="station-card hidden" id="stationCard">
+      <div class="sc-head"><b id="scName">역</b><span id="scType">농장</span><button class="sc-x" id="scClose" aria-label="닫기">✕</button></div>
+      <div class="sc-row" id="scRow"></div>
+    </div>
+    <div class="builds">
+      <button class="buy" id="btnTrain"><img class="ci" data-icon="train" alt=""><b>기차</b><span id="trainCost">150</span></button>
+      <button class="buy" id="btnWagon"><img class="ci" data-icon="wagon" alt=""><b>화차</b><span id="wagonCost">140</span></button>
+    </div>
+  </div>
+
+  <!-- 첫 안내 -->
+  <div id="hint" class="hidden">
+    <div class="hint-hand"><span></span></div>
+    <div class="hint-tip" id="hintTip">농장에서 마을로 드래그</div>
+  </div>
+
+  <!-- 타이틀 -->
+  <section class="screen title" id="scrTitle">
+    <img class="title-art" id="titleArt" alt="">
+    <div class="title-shade"></div>
+    <div class="title-wrap">
+      <div class="logo">
+        <span class="logo-en">RAIL</span><span class="logo-en two">CRAFT</span>
+        <h1>레일 크래프트</h1>
+        <p>선로를 그으면, 기차가 달린다</p>
+        <em class="logo-genre">잇고 · 나르고 · 늘린다</em>
+      </div>
+      <div class="title-btns">
+        <button class="btn brass big" id="btnContinue">이어서 달리기</button>
+        <button class="btn brass big" id="btnStart">새 여정 시작</button>
+        <div class="row2">
+          <button class="btn line" id="btnDaily">오늘의 노선</button>
+          <button class="btn line" id="btnEndless">무한 배차</button>
+        </div>
+        <div class="title-meta">
+          <span>완주 <b id="metaStages">0</b>/8</span><i></i><span>별 <b id="metaStars">0</b>/24</span><i></i><span>무한 최고 <b id="metaBest">0</b></span>
+        </div>
+      </div>
+    </div>
+    <div class="title-foot">
+      <button class="sound-toggle" id="btnSoundTitle">소리 켜짐</button>
+      <span class="ver" id="verLabel">v1.0.0</span>
+    </div>
+  </section>
+
+  <!-- 지역 선택 -->
+  <section class="screen map" id="scrMap">
+    <header class="map-head">
+      <button class="back" id="btnMapBack" aria-label="뒤로">←</button>
+      <div><h2>대륙 노선도</h2><p>지역을 골라 선로를 이으세요</p></div>
+      <div class="map-stars"><img class="ci" data-icon="star" alt=""><b id="mapStars">0</b>/24</div>
+    </header>
+    <div class="stage-grid" id="stageGrid"></div>
+    <div class="map-foot">
+      <button class="btn line" id="btnMapDaily">오늘의 노선</button>
+      <button class="btn line" id="btnMapEndless">무한 배차</button>
+      <button class="btn line" id="btnMapHelp">조작법</button>
+    </div>
+  </section>
+
+  <!-- 일시정지 -->
+  <section class="screen sheet" id="scrPause">
+    <div class="sheet-panel pause-panel">
+      <header class="sheet-head">
+        <div><h2>잠시 정차</h2><p id="pauseSub">푸른 평원 · 화물 3/8</p></div>
+        <button class="x-btn" id="btnPauseClose" aria-label="닫기">✕</button>
+      </header>
+      <div class="pause-body">
+        <button class="btn brass big" id="btnResume">계속 달리기</button>
+        <div class="row2">
+          <button class="btn line" id="btnRestart">다시 시작</button>
+          <button class="btn line" id="btnToMap">지역 선택</button>
+        </div>
+        <div class="row2">
+          <button class="btn line" id="btnPauseSound">소리 켜짐</button>
+          <button class="btn line" id="btnPauseMusic">음악 켜짐</button>
+        </div>
+        <button class="btn line" id="btnPauseHelp">조작법 · 규칙</button>
+        <p class="pause-note">선로는 언제든 철거할 수 있고, 철거하면 60%를 돌려받습니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 오늘의 노선 -->
+  <section class="screen sheet" id="scrDaily">
+    <div class="sheet-panel daily-panel">
+      <header class="sheet-head">
+        <div><h2>오늘의 노선</h2><p id="dailyDate">—</p></div>
+        <button class="x-btn" id="btnDailyClose" aria-label="닫기">✕</button>
+      </header>
+      <div class="daily-body">
+        <div class="daily-mods" id="dailyMods"></div>
+        <div class="daily-rec">
+          <div><b id="dailyBest">0</b><span>오늘 최고 운송</span></div>
+          <div><b id="dailyStages">0</b><span>도전 횟수</span></div>
+        </div>
+        <p class="daily-note">매일 자정 새 지도와 조건으로 바뀝니다 · 목표 <b id="dailyGoal">18</b>개 · 3분</p>
+        <button class="btn brass big" id="btnDailyStart">오늘의 노선 출발</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 무한 배차 -->
+  <section class="screen sheet" id="scrEndless">
+    <div class="sheet-panel endless-panel">
+      <header class="sheet-head">
+        <div><h2>무한 배차</h2><p>역이 계속 생겨납니다</p></div>
+        <button class="x-btn" id="btnEndlessClose" aria-label="닫기">✕</button>
+      </header>
+      <div class="endless-body">
+        <div class="endless-art" id="endlessArt"></div>
+        <ul class="rule-list">
+          <li><b>5분</b> 동안 화물을 나릅니다. 24초마다 새 역이 열립니다.</li>
+          <li>화물이 <b>8번</b> 넘치면 그날의 배차는 끝납니다.</li>
+          <li>점수는 <b>운송한 화물 수</b> — 최고 기록에 도전하세요.</li>
+        </ul>
+        <div class="daily-rec"><div><b id="endlessBest">0</b><span>최고 운송</span></div><div><b id="endlessPlays">0</b><span>도전 횟수</span></div></div>
+        <button class="btn brass big" id="btnEndlessStart">출발</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 결과 -->
+  <section class="screen result" id="scrResult">
+    <div class="result-card">
+      <span class="result-kicker" id="resultKicker">STAGE CLEAR</span>
+      <h2 id="resultTitle">푸른 평원 완주</h2>
+      <div class="stars" id="resultStars"></div>
+      <div class="result-grid">
+        <div><b id="rDelivered">0</b><span>운송 화물</span></div>
+        <div><b id="rLost">0</b><span>적체</span></div>
+        <div><b id="rTime">0:00</b><span>걸린 시간</span></div>
+        <div><b id="rGold">0</b><span>번 돈</span></div>
+      </div>
+      <p class="result-note" id="resultNote"></p>
+      <button class="btn brass big" id="btnNext">다음 지역</button>
+      <div class="row2">
+        <button class="btn line" id="btnRetry">다시 하기</button>
+        <button class="btn line" id="btnResultMap">지역 선택</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 도움말 -->
+  <section class="screen sheet" id="scrHelp">
+    <div class="sheet-panel help-panel">
+      <header class="sheet-head">
+        <div><h2>조작법 · 규칙</h2><p>0.5초면 익힙니다</p></div>
+        <button class="x-btn" id="btnHelpClose" aria-label="닫기">✕</button>
+      </header>
+      <div class="help-body">
+        <div class="help-row"><span class="help-ico">①</span><div><b>역에서 역으로 드래그</b><p>선로가 그려지고 값이 미리 보입니다. 손을 떼면 기차가 출발합니다. 역이나 기존 선로 위에서 시작하세요.</p></div></div>
+        <div class="help-row"><span class="help-ico">②</span><div><b>화물은 색과 아이콘으로</b><p>역 간판의 아이콘은 그 역이 받는 화물입니다. 밀→마을, 석탄→제철소, 강철→항구, 생선→마을·도시, 여행객→도시.</p></div></div>
+        <div class="help-row"><span class="help-ico">③</span><div><b>갈림길은 탭으로</b><p>선로가 세 갈래 이상 모이는 곳을 탭하면 열차가 탈 방향이 바뀝니다.</p></div></div>
+        <div class="help-row"><span class="help-ico">④</span><div><b>기차를 탭하면 정지</b><p>다시 탭하면 출발합니다. 상단 ⏸/⏩로 멈추거나 두 배속으로 볼 수 있습니다.</p></div></div>
+        <div class="help-row"><span class="help-ico">⑤</span><div><b>화물이 넘치기 전에</b><p>역마다 대기 한도가 있습니다. 넘치면 화물이 사라지고 별을 잃습니다. 기차·화차·선로를 늘리세요.</p></div></div>
+        <p class="help-foot">철거 도구로 선로를 지우면 60%를 돌려받습니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="rotate-hint" id="rotateHint">가로로 돌리면 더 넓게 볼 수 있습니다</div>
+</div>
+<script src="src/data.js"></script>
+<script src="src/audio.js"></script>
+<script src="src/render.js"></script>
+<script src="src/game.js"></script>
+<script src="src/ui.js"></script>
+</body>
+</html>
