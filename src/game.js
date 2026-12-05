@@ -698,6 +698,25 @@ window.RC = window.RC || {};
     return true;
   }
 
+  function capCost(st) {
+    return 70 + Math.max(0, st.cap - (S.def.cap || RC.CAP)) * 55;
+  }
+
+  function upgradeStation(id) {
+    const st = S.stations[id];
+    if (!st || S.status !== "play") return false;
+    if (st.cap >= 12) { toast("대기 한도는 12칸까지입니다", "info"); return false; }
+    const cost = capCost(st);
+    if (S.money < cost) { sfx("error"); toast("골드가 부족합니다 — 한도 확장 " + cost + " G", "bad"); return false; }
+    S.money -= cost; S.stats.spent += cost;
+    st.cap++; st.bounce = 0.35; st.glow = 1;
+    st.t = Math.max(st.t, 0.6);
+    sfx("buy"); sfx("deliver");
+    RC.R.popup(st.x + 0.5, st.y - 0.5, "한도 +1", "#bff0a8", 12);
+    toast(st.name + " 대기 한도 " + st.cap + "칸", "good");
+    return true;
+  }
+
   function setTool(t) { S.tool = t; S.drag = null; }
   function setSpeed(v) { S.speed = v; S.paused = false; }
   function togglePause() { S.paused = !S.paused; }
@@ -710,7 +729,7 @@ window.RC = window.RC || {};
     return {
       id, name: s.name, type: s.type, typeName: RC.STATION[s.type].name,
       makes: RC.STATION[s.type].makes, needs: RC.STATION[s.type].needs,
-      out: s.out.length, cap: s.cap,
+      out: s.out.length, cap: s.cap, capCost: capCost(s),
       dests: Object.keys(groups).map((k) => ({ name: S.stations[k].name, n: groups[k].n, kind: groups[k].kind }))
     };
   }
@@ -726,7 +745,7 @@ window.RC = window.RC || {};
   }
 
   RC.G = {
-    S, start, init, update, summary, stationInfo, idx, inb, bfs, distMap, neighbors,
+    S, start, init, update, summary, stationInfo, capCost, upgradeStation, idx, inb, bfs, distMap, neighbors,
     tileAt, startDrag, extendDrag, endDrag, tapTile, buyTrain, buyWagon, setTool, setSpeed, togglePause,
     addStation, connectedStations, stationPairsConnected, trainAt, junctionDirs, dirName,
     setToast: (fn) => { toastFn = fn; }, setSfx: (fn) => { sfx = fn; },

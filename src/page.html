@@ -28,11 +28,15 @@
     <div class="hud-sub">
       <span id="hudObjective">선로를 그어 화물을 나르세요</span>
       <span id="hudCombo" class="combo hidden">×1.2 · 3연속</span>
-      <span id="hudLost" class="lost-chip hidden">적체 <b>0</b></span>
     </div>
   </div>
 
   <div id="toasts"></div>
+  <div id="stageIntro" class="hidden" aria-live="polite">
+    <span class="si-kicker">STAGE 1</span>
+    <h3>푸른 평원</h3>
+    <p>화물 14개 운송 · 1:30</p>
+  </div>
 
   <!-- 데스크톱 배차판 -->
   <aside id="panel" class="hidden">
@@ -43,10 +47,11 @@
     </div>
     <div class="panel-money">
       <div class="chip gold big"><img class="ci" data-icon="coin" alt=""><b id="panelGold">0</b><span>G</span></div>
-      <div class="panel-train"><img class="ci" data-icon="train" alt=""><b id="panelTrains">1</b>대 · 화물 <b id="panelCap">2</b>개</div>
+      <div class="panel-train"><img class="ci" data-icon="train" alt=""><b id="panelTrains">1</b>대 · 화물 <b id="panelCap">2</b>개<span id="panelLost" class="panel-lost"></span></div>
     </div>
     <div class="panel-title">역 · 대기 화물</div>
     <div id="panelStations" class="panel-stations"></div>
+    <div class="panel-sel hidden" id="panelSel"><b id="psName">역</b><button id="psUp">대기 한도 +1 · 90 G</button></div>
     <div class="panel-title">배차</div>
     <div class="panel-actions">
       <button class="pbtn" id="pBtnTrain"><img class="ci" data-icon="train" alt=""><span>기관차 추가</span><b id="pTrainCost">150 G</b></button>
@@ -56,9 +61,16 @@
     <button class="panel-help" id="pBtnHelp">조작법 · 규칙</button>
   </aside>
 
+  <!-- 목표 진행 바 -->
+  <div id="goalBar" class="hidden">
+    <span class="gb-k">화물 <b id="gbDel">0</b><i>/</i><b id="gbGoal">0</b></span>
+    <i class="gb-bar"><u id="gbFill"></u></i>
+    <span class="gb-lost" id="gbLost">적체 0/0</span>
+  </div>
+
   <!-- 모바일 역 상황판 -->
   <div id="stationBoard" class="hidden">
-    <div class="sb-label">역 상황</div>
+    <div class="sb-label">역</div>
     <div class="sb-scroll" id="sbList"></div>
   </div>
   <div id="trainStrip" class="hidden"><span class="ts-label">기차</span><div class="ts-list" id="tsList"></div></div>
@@ -69,14 +81,17 @@
       <button class="tool on" id="btnBuild"><img class="ci" data-icon="hammer" alt=""><b>선로</b></button>
       <button class="tool" id="btnRemove"><img class="ci" data-icon="trash" alt=""><b>철거</b></button>
     </div>
-    <div class="station-card hidden" id="stationCard">
-      <div class="sc-head"><b id="scName">역</b><span id="scType">농장</span><button class="sc-x" id="scClose" aria-label="닫기">✕</button></div>
-      <div class="sc-row" id="scRow"></div>
-    </div>
     <div class="builds">
       <button class="buy" id="btnTrain"><img class="ci" data-icon="train" alt=""><b>기차</b><span id="trainCost">150</span></button>
       <button class="buy" id="btnWagon"><img class="ci" data-icon="wagon" alt=""><b>화차</b><span id="wagonCost">140</span></button>
     </div>
+  </div>
+
+  <!-- 선택한 역 카드 -->
+  <div class="station-card hidden" id="stationCard">
+    <div class="sc-head"><b id="scName">역</b><span id="scType">농장</span><button class="sc-x" id="scClose" aria-label="닫기">✕</button></div>
+    <div class="sc-row" id="scRow"></div>
+    <button class="sc-up" id="scUp">대기 한도 +1</button>
   </div>
 
   <!-- 첫 안내 -->
@@ -224,7 +239,8 @@
         <div class="help-row"><span class="help-ico">②</span><div><b>화물은 색과 아이콘으로</b><p>역 간판의 아이콘은 그 역이 받는 화물입니다. 밀→마을, 석탄→제철소, 강철→항구, 생선→마을·도시, 여행객→도시.</p></div></div>
         <div class="help-row"><span class="help-ico">③</span><div><b>갈림길은 탭으로</b><p>선로가 세 갈래 이상 모이는 곳을 탭하면 열차가 탈 방향이 바뀝니다.</p></div></div>
         <div class="help-row"><span class="help-ico">④</span><div><b>기차를 탭하면 정지</b><p>다시 탭하면 출발합니다. 상단 ⏸/⏩로 멈추거나 두 배속으로 볼 수 있습니다.</p></div></div>
-        <div class="help-row"><span class="help-ico">⑤</span><div><b>화물이 넘치기 전에</b><p>역마다 대기 한도가 있습니다. 넘치면 화물이 사라지고 별을 잃습니다. 기차·화차·선로를 늘리세요.</p></div></div>
+        <div class="help-row"><span class="help-ico">⑤</span><div><b>화물이 넘치기 전에</b><p>역마다 대기 한도(기본 6칸)가 있습니다. 넘치면 화물이 사라지고 별을 잃습니다. 적체가 한도를 넘으면 배차가 중단됩니다.</p></div></div>
+        <div class="help-row"><span class="help-ico">⑥</span><div><b>역을 확장하세요</b><p>역을 탭하면 <b>대기 한도 +1</b>을 살 수 있습니다. 기차·화차를 늘리는 것보다 싼 대신 그 역만 버팁니다.</p></div></div>
         <p class="help-foot">철거 도구로 선로를 지우면 60%를 돌려받습니다.</p>
       </div>
     </div>

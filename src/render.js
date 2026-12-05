@@ -67,11 +67,14 @@ window.RC = window.RC || {};
     const boardH = boardEl && !desk && !boardEl.classList.contains("hidden") ? boardEl.getBoundingClientRect().height : 0;
     const stripEl = document.getElementById("trainStrip");
     const stripH = stripEl && !desk && !stripEl.classList.contains("hidden") ? 40 : 0;
-    const groupH = mh + (boardH ? boardH + stripH + 10 : 0);
+    const goalEl = document.getElementById("goalBar");
+    const goalH = goalEl && !desk && !goalEl.classList.contains("hidden") ? 30 : 0;
+    const groupH = mh + (boardH ? goalH + boardH + stripH + 12 : 0);
     const oyRaw = top + Math.max(0, (ah - groupH) * 0.5);
     view = { z, s: z / B, ox: Math.max(4, Math.round((usableW - mw) / 2)), oy: Math.round(oyRaw), mw, mh };
     if (boardEl && !desk) {
-      const bt = Math.round(oyRaw + mh + 8);
+      if (goalEl && !goalEl.classList.contains("hidden")) { goalEl.style.top = Math.round(oyRaw + mh + 6) + "px"; goalEl.style.bottom = "auto"; }
+      const bt = Math.round(oyRaw + mh + 6 + goalH + 2);
       if (!boardEl.classList.contains("hidden")) { boardEl.style.top = bt + "px"; boardEl.style.bottom = "auto"; }
       if (stripEl && !stripEl.classList.contains("hidden")) { stripEl.style.top = (bt + boardH + 2) + "px"; stripEl.style.bottom = "auto"; }
     }
@@ -262,6 +265,7 @@ window.RC = window.RC || {};
     ctx.drawImage(land, ox, oy, mw, mh);
     const f = Math.floor(time * 2.4) % 2;
     ctx.drawImage(water[f], ox, oy, mw, mh);
+    drawGrid();
     // 선로
     ctx.drawImage(rail, ox, oy, mw, mh);
     // 역 건물
@@ -302,21 +306,34 @@ window.RC = window.RC || {};
     ctx.restore();
   }
 
+  function drawGrid() {
+    const v = view;
+    const strong = (state && (state.drag || state.tool === "remove"));
+    ctx.save();
+    if (strong) {
+      ctx.fillStyle = "rgba(192,57,43,.045)";
+      ctx.fillRect(v.ox, v.oy, v.mw, v.mh);
+    }
+    ctx.strokeStyle = "rgba(58,42,30," + (strong ? 0.28 : 0.06) + ")";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i <= RC.W; i++) {
+      const x = Math.round(v.ox + i * v.z) + 0.5;
+      ctx.moveTo(x, v.oy); ctx.lineTo(x, v.oy + v.mh);
+    }
+    for (let j = 0; j <= RC.H; j++) {
+      const y = Math.round(v.oy + j * v.z) + 0.5;
+      ctx.moveTo(v.ox, y); ctx.lineTo(v.ox + v.mw, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawBackdrop() {
     // 종이 결 점선
     ctx.fillStyle = "rgba(120,96,60,.06)";
     for (let y = 14; y < cssH; y += 26) for (let x = 14; x < cssW; x += 26) ctx.fillRect(x, y, 2, 2);
-    // 모서리 나무 장식 (데스크톱 여백)
-    if (view.ox > 40) {
-      const t = img("t_plain_forest");
-      if (t) {
-        ctx.globalAlpha = 0.5;
-        ctx.drawImage(t, 14, view.oy + 20, 64, 64);
-        ctx.drawImage(t, view.ox - 74, view.oy + 90, 64, 64);
-        ctx.drawImage(t, cssW - 330, cssH - 120, 64, 64);
-        ctx.globalAlpha = 1;
-      }
-    }
+    // 보드 밖에는 아무것도 그리지 않습니다 (지도 클리핑)
   }
 
   function drawCloudShadows() {

@@ -101,9 +101,6 @@ def grass_tile(p, variant=0, rng=None):
             d.point((x, y + 1), fill=col)
             d.point((x, y - 1), fill=(255, 255, 255, 235) if col != (255, 255, 255, 255) else (250, 214, 90, 255))
             d.point((x, y + 2), fill=p["g3"])
-    # 가장자리 살짝 어둡게
-    d.line([0, T - 1, T - 1, T - 1], fill=(0, 0, 0, 26))
-    d.line([T - 1, 0, T - 1, T - 1], fill=(0, 0, 0, 18))
     if p["snow"]:
         for _ in range(12):
             x = rng.randrange(0, T); y = rng.randrange(0, T)
